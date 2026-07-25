@@ -1,0 +1,78 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-white text-navy-800 font-body;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display text-navy-800;
+  }
+
+  ::selection {
+    @apply bg-orange-500/20 text-navy-800;
+  }
+
+  /* Visible focus states for accessibility */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    @apply outline-none ring-2 ring-orange-500 ring-offset-2 ring-offset-white rounded-lg;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .container-app {
+    @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8;
+  }
+
+  .glass-card {
+    @apply bg-white/70 backdrop-blur-md border border-white/60 shadow-card;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-orange-500 px-6 py-3
+      font-display font-semibold text-white shadow-glow transition-all duration-300
+      hover:bg-orange-600 hover:-translate-y-0.5 active:translate-y-0;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border-2 border-navy-800 px-6 py-3
+      font-display font-semibold text-navy-800 transition-all duration-300
+      hover:bg-navy-800 hover:text-white hover:-translate-y-0.5 active:translate-y-0;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5
+      font-display font-medium text-navy-700 transition-colors duration-200 hover:bg-navy-50;
+  }
+
+  .section-eyebrow {
+    @apply inline-flex items-center gap-2 rounded-full bg-orange-50 px-4 py-1.5 text-xs font-semibold
+      uppercase tracking-wider text-orange-600;
+  }
+
+  .card-surface {
+    @apply rounded-3xl border border-navy-100 bg-white shadow-soft transition-all duration-300;
+  }
+}

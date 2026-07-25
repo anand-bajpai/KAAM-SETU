@@ -1,0 +1,135 @@
+import { useEffect, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { FiMenu, FiX, FiSearch, FiGlobe } from "react-icons/fi";
+import Container from "../common/Container";
+import Button from "../common/Button";
+import { APP_NAME, NAV_LINKS, LANGUAGES } from "../../constants";
+import { cn } from "../../utils/cn";
+
+function Navbar() {
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [language, setLanguage] = useState(LANGUAGES[0].code);
+
+  useEffect(() => {
+    const handleScroll = () => setIsScrolled(window.scrollY > 12);
+    window.addEventListener("scroll", handleScroll);
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  useEffect(() => {
+    document.body.style.overflow = isMenuOpen ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [isMenuOpen]);
+
+  return (
+    <header
+      className={cn(
+        "fixed top-0 inset-x-0 z-50 transition-all duration-300",
+        isScrolled ? "bg-white/90 backdrop-blur-md shadow-soft py-2" : "bg-transparent py-4"
+      )}
+    >
+      <Container className="flex items-center justify-between">
+        {/* Logo */}
+        <a href="#top" className="flex items-center gap-2 font-display font-extrabold text-xl text-navy-800">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-800 text-orange-500">
+            K
+          </span>
+          {APP_NAME}
+        </a>
+
+        {/* Desktop Nav */}
+        <nav className="hidden lg:flex items-center gap-1" aria-label="Primary">
+          {NAV_LINKS.map((link) => (
+            <a key={link.href} href={link.href} className="btn-ghost text-sm">
+              {link.label}
+            </a>
+          ))}
+        </nav>
+
+        {/* Desktop Right Actions */}
+        <div className="hidden lg:flex items-center gap-3">
+          <button
+            type="button"
+            aria-label="Search"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-navy-700 hover:bg-navy-50 transition-colors"
+          >
+            <FiSearch className="text-lg" />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Switch language"
+            onClick={() => setLanguage((prev) => (prev === "en" ? "hi" : "en"))}
+            className="flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-navy-700 hover:bg-navy-50 transition-colors"
+          >
+            <FiGlobe />
+            {LANGUAGES.find((l) => l.code === language)?.label}
+          </button>
+
+          <a href="#become-partner" className="btn-ghost text-sm">
+            Become a Worker
+          </a>
+          <a href="#login" className="btn-ghost text-sm">
+            Login
+          </a>
+          <Button href="#register" variant="primary" className="!py-2.5 !px-5 text-sm">
+            Register
+          </Button>
+        </div>
+
+        {/* Mobile Toggle */}
+        <button
+          type="button"
+          className="lg:hidden flex h-10 w-10 items-center justify-center rounded-full text-navy-800"
+          onClick={() => setIsMenuOpen((prev) => !prev)}
+          aria-label={isMenuOpen ? "Close menu" : "Open menu"}
+          aria-expanded={isMenuOpen}
+        >
+          {isMenuOpen ? <FiX className="text-2xl" /> : <FiMenu className="text-2xl" />}
+        </button>
+      </Container>
+
+      {/* Mobile Menu */}
+      <AnimatePresence>
+        {isMenuOpen && (
+          <motion.nav
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.3 }}
+            className="lg:hidden overflow-hidden bg-white border-t border-navy-100"
+            aria-label="Mobile"
+          >
+            <Container className="flex flex-col gap-1 py-4">
+              {NAV_LINKS.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => setIsMenuOpen(false)}
+                  className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50"
+                >
+                  {link.label}
+                </a>
+              ))}
+              <div className="h-px bg-navy-100 my-2" />
+              <a href="#become-partner" className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50">
+                Become a Worker
+              </a>
+              <a href="#login" className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50">
+                Login
+              </a>
+              <Button href="#register" variant="primary" className="mt-2 w-full">
+                Register
+              </Button>
+            </Container>
+          </motion.nav>
+        )}
+      </AnimatePresence>
+    </header>
+  );
+}
+
+export default Navbar;
