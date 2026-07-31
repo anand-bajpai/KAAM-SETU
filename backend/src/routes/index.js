@@ -1,10 +1,14 @@
 import { Router } from "express";
+import authRoutes from "./auth.routes.js";
+import workerRoutes from "./worker.routes.js";
+import bookingRoutes from "./booking.routes.js";
+import reviewRoutes from "./review.routes.js";
 
 const router = Router();
 
 /**
  * Health/info root for the API. Future route modules
- * (auth, workers, bookings, categories, reviews...) should be
+ * (workers, bookings, categories, reviews...) should be
  * created under src/routes and mounted here, e.g.:
  *
  *   import workerRoutes from "./worker.routes.js";
@@ -14,8 +18,12 @@ router.get("/", (req, res) => {
   res.status(200).json({
     success: true,
     message: "KaamSetu API v1 is running",
-    docs: "No public API routes are implemented yet — landing page phase only.",
   });
 });
+
+router.use("/auth", authRoutes);
+router.use("/workers", workerRoutes);
+router.use("/bookings", bookingRoutes);
+router.use("/reviews", reviewRoutes);
 
 export default router;
