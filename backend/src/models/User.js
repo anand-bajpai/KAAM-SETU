@@ -2,91 +2,607 @@ import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 
 /**
- * Single User model shared by every role in the hierarchy:
+ * ============================================================
+ * KAAMSETU - USER MODEL
+ * ============================================================
  *
- *   super_admin → full platform control, can create/remove admins
- *   admin       → manages workers + users within their scope
- *   worker      → service provider (electrician, plumber, etc.)
- *   user        → customer who books services
+ * Single User collection for all platform roles:
  *
- * We keep one collection with a `role` field instead of separate
- * models — simpler auth/login logic, and a person's role can change
- * (e.g. user -> worker) without moving documents between collections.
- * Role-specific fields (worker's skills, admin's permissions) are
- * grouped in their own sub-objects so the schema stays readable.
+ * SUPER_ADMIN
+ *     ↓
+ * ADMIN
+ *     ↓
+ * WORKER
+ *     ↓
+ * USER
+ *
+ * Roles:
+ * - super_admin → complete platform control
+ * - admin       → platform operations / worker verification
+ * - worker      → service provider
+ * - user        → customer
+ *
+ * We use one User collection instead of separate collections.
+ * Role-specific information is stored inside workerProfile
+ * and adminProfile.
  */
 
-const ROLES = ["super_admin", "admin", "worker", "user"];
+// ============================================================
+// ROLES
+// ============================================================
+
+export const ROLES = [
+  "super_admin",
+  "admin",
+  "worker",
+  "user",
+];
+
+// ============================================================
+// ADMIN PERMISSIONS
+// ============================================================
+
+export const ADMIN_PERMISSIONS = [
+  "manage_users",
+  "manage_workers",
+  "verify_workers",
+  "manage_bookings",
+  "manage_reviews",
+  "manage_complaints",
+  "manage_payments",
+  "manage_services",
+  "manage_categories",
+];
+
+// ============================================================
+// WORKER VERIFICATION STATUS
+// ============================================================
+
+export const WORKER_VERIFICATION_STATUS = [
+  "pending",
+  "under_review",
+  "approved",
+  "rejected",
+  "suspended",
+];
+
+// ============================================================
+// WORKER PROFILE SCHEMA
+// ============================================================
 
 const workerProfileSchema = new mongoose.Schema(
   {
-    categories: [{ type: String }], // e.g. ["electrician", "ac-repair"]
-    city: { type: String },
-    isVerified: { type: Boolean, default: false },
-    isAvailable: { type: Boolean, default: true },
-    rating: { type: Number, default: 0 },
-    completedJobs: { type: Number, default: 0 },
+    /**
+     * Services/categories the worker provides.
+     *
+     * Example:
+     * ["electrician", "ac-repair"]
+     */
+    categories: [
+      {
+        type: String,
+        trim: true,
+      },
+    ],
+
+    /**
+     * Specific skills.
+     *
+     * Example:
+     * ["wiring", "fan-repair", "mcb-repair"]
+     */
+    skills: [
+      {
+        type: String,
+        trim: true,
+      },
+    ],
+
+    /**
+     * Years of professional experience.
+     */
+    experience: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+
+    /**
+     * Short worker introduction.
+     */
+    bio: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: "",
+    },
+
+    /**
+     * Worker city.
+     */
+    city: {
+      type: String,
+      trim: true,
+    },
+
+    /**
+     * Worker address.
+     */
+    address: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    /**
+     * Worker verification workflow.
+     *
+     * pending
+     *    ↓
+     * under_review
+     *    ↓
+     * approved / rejected
+     */
+    verificationStatus: {
+      type: String,
+      enum: WORKER_VERIFICATION_STATUS,
+      default: "pending",
+    },
+
+    /**
+     * Admin who verified/rejected the worker.
+     */
+    verifiedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+
+    /**
+     * Verification date.
+     */
+    verifiedAt: {
+      type: Date,
+      default: null,
+    },
+
+    /**
+     * Optional rejection reason.
+     */
+    rejectionReason: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    /**
+     * Worker availability.
+     *
+     * true  → accepting jobs
+     * false → currently unavailable
+     */
+    isAvailable: {
+      type: Boolean,
+      default: true,
+    },
+
+    /**
+     * Average worker rating.
+     */
+    rating: {
+      type: Number,
+      min: 0,
+      max: 5,
+      default: 0,
+    },
+
+    /**
+     * Total completed jobs.
+     */
+    completedJobs: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+
+    /**
+     * Worker profile image.
+     */
+    profileImage: {
+      type: String,
+      trim: true,
+      default: "",
+    },
   },
-  { _id: false }
+  {
+    _id: false,
+  }
 );
+
+// ============================================================
+// ADMIN PROFILE SCHEMA
+// ============================================================
 
 const adminProfileSchema = new mongoose.Schema(
   {
-    // Scope an admin can manage — e.g. specific cities. Empty/["*"]
-    // convention can mean "all cities" if you need that later.
-    managedCities: [{ type: String }],
-    permissions: [{ type: String }], // e.g. ["manage_workers", "manage_bookings"]
+    /**
+     * Cities this admin is allowed to manage.
+     *
+     * Example:
+     * ["Noida", "Ghaziabad"]
+     *
+     * Empty array can later mean all cities,
+     * depending on your authorization logic.
+     */
+    managedCities: [
+      {
+        type: String,
+        trim: true,
+      },
+    ],
+
+    /**
+     * Admin permissions.
+     *
+     * Example:
+     * [
+     *   "manage_workers",
+     *   "verify_workers",
+     *   "manage_bookings"
+     * ]
+     */
+    permissions: [
+      {
+        type: String,
+        enum: ADMIN_PERMISSIONS,
+      },
+    ],
   },
-  { _id: false }
+  {
+    _id: false,
+  }
 );
+
+// ============================================================
+// USER SCHEMA
+// ============================================================
 
 const userSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, trim: true },
+    // ========================================================
+    // BASIC INFORMATION
+    // ========================================================
+
+    name: {
+      type: String,
+      required: [true, "Name is required"],
+      trim: true,
+      minlength: [2, "Name must contain at least 2 characters"],
+      maxlength: [100, "Name cannot exceed 100 characters"],
+    },
+
+    // ========================================================
+    // EMAIL
+    // ========================================================
+
     email: {
       type: String,
-      required: true,
+      required: [true, "Email is required"],
       unique: true,
       lowercase: true,
       trim: true,
+      index: true,
+
+      match: [
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+        "Please provide a valid email address",
+      ],
     },
-    phone: { type: String, trim: true },
-    password: { type: String, required: true, minlength: 8, select: false },
 
-    role: { type: String, enum: ROLES, default: "user" },
+    // ========================================================
+    // PHONE
+    // ========================================================
 
-    // Who created this account — mainly relevant for admin/worker
-    // accounts created by a super_admin/admin rather than self-registered.
-    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    phone: {
+      type: String,
+      trim: true,
+      default: "",
+      index: true,
+    },
 
-    isActive: { type: Boolean, default: true },
+    // ========================================================
+    // PASSWORD
+    // ========================================================
 
-    workerProfile: { type: workerProfileSchema, default: () => ({}) },
-    adminProfile: { type: adminProfileSchema, default: () => ({}) },
+    /**
+     * Password is never returned by default.
+     *
+     * Login:
+     *
+     * User.findOne({ email }).select("+password")
+     */
+    password: {
+      type: String,
+      required: [true, "Password is required"],
+      minlength: [8, "Password must contain at least 8 characters"],
+      select: false,
+    },
+
+    // ========================================================
+    // ROLE
+    // ========================================================
+
+    /**
+     * IMPORTANT:
+     *
+     * Public registration should ONLY allow:
+     *
+     * user
+     * worker
+     *
+     * admin and super_admin must be created through
+     * protected administrative flows.
+     */
+    role: {
+      type: String,
+      enum: {
+        values: ROLES,
+        message: "Invalid user role",
+      },
+      default: "user",
+      index: true,
+    },
+
+    // ========================================================
+    // ACCOUNT CREATOR
+    // ========================================================
+
+    /**
+     * Who created this account?
+     *
+     * USER:
+     * Usually null because user self-registers.
+     *
+     * WORKER:
+     * Can be created/managed by admin.
+     *
+     * ADMIN:
+     * Created by super_admin.
+     *
+     * SUPER_ADMIN:
+     * Created through secure initial setup/seed.
+     */
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+      index: true,
+    },
+
+    // ========================================================
+    // ACCOUNT STATUS
+    // ========================================================
+
+    /**
+     * Account can be activated/deactivated.
+     *
+     * true  → login allowed
+     * false → login blocked
+     */
+    isActive: {
+      type: Boolean,
+      default: true,
+      index: true,
+    },
+
+    // ========================================================
+    // EMAIL / ACCOUNT VERIFICATION
+    // ========================================================
+
+    /**
+     * General account verification.
+     *
+     * This is separate from worker verificationStatus.
+     */
+    isVerified: {
+      type: Boolean,
+      default: false,
+    },
+
+    // ========================================================
+    // PROFILE IMAGE
+    // ========================================================
+
+    profileImage: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    // ========================================================
+    // WORKER PROFILE
+    // ========================================================
+
+    /**
+     * Only meaningful when:
+     *
+     * role === "worker"
+     */
+    workerProfile: {
+      type: workerProfileSchema,
+      default: undefined,
+    },
+
+    // ========================================================
+    // ADMIN PROFILE
+    // ========================================================
+
+    /**
+     * Only meaningful when:
+     *
+     * role === "admin"
+     */
+    adminProfile: {
+      type: adminProfileSchema,
+      default: undefined,
+    },
+
+    // ========================================================
+    // LAST LOGIN
+    // ========================================================
+
+    lastLogin: {
+      type: Date,
+      default: null,
+    },
   },
-  { timestamps: true }
+
+  // ==========================================================
+  // AUTOMATIC CREATED_AT / UPDATED_AT
+  // ==========================================================
+
+  {
+    timestamps: true,
+  }
 );
 
-// --- Hash password before save ---
-userSchema.pre("save", async function hashPassword(next) {
-  if (!this.isModified("password")) return next();
-  this.password = await bcrypt.hash(this.password, 10);
-  next();
+// ============================================================
+// PASSWORD HASHING
+// ============================================================
+//
+// Password is hashed automatically before saving.
+//
+// Plain password:
+//     Test@12345
+//
+// Database:
+//     $2b$10$xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+//
+// ============================================================
+
+userSchema.pre("save", async function (next) {
+  try {
+    // If password has not changed,
+    // don't hash it again.
+    if (!this.isModified("password")) {
+      return next();
+    }
+
+    this.password = await bcrypt.hash(this.password, 10);
+
+    next();
+  } catch (error) {
+    next(error);
+  }
 });
 
-// --- Instance method to compare password on login ---
-userSchema.methods.comparePassword = function comparePassword(candidate) {
-  return bcrypt.compare(candidate, this.password);
+// ============================================================
+// COMPARE PASSWORD
+// ============================================================
+//
+// Used during login:
+//
+// const isMatch = await user.comparePassword(password);
+//
+// ============================================================
+
+userSchema.methods.comparePassword = async function (
+  candidatePassword
+) {
+  return bcrypt.compare(candidatePassword, this.password);
 };
 
-// --- Hide sensitive fields when converting to JSON ---
+// ============================================================
+// CHECK ROLE
+// ============================================================
+
+userSchema.methods.hasRole = function (role) {
+  return this.role === role;
+};
+
+// ============================================================
+// CHECK ANY ROLE
+// ============================================================
+//
+// Example:
+//
+// user.hasAnyRole("admin", "super_admin")
+//
+// ============================================================
+
+userSchema.methods.hasAnyRole = function (...roles) {
+  return roles.includes(this.role);
+};
+
+// ============================================================
+// CHECK ADMIN PERMISSION
+// ============================================================
+
+userSchema.methods.hasPermission = function (permission) {
+  // Super admin automatically has every permission.
+  if (this.role === "super_admin") {
+    return true;
+  }
+
+  // Only admins have admin permissions.
+  if (this.role !== "admin") {
+    return false;
+  }
+
+  return (
+    this.adminProfile?.permissions?.includes(permission) || false
+  );
+};
+
+// ============================================================
+// CHECK WORKER APPROVAL
+// ============================================================
+
+userSchema.methods.isApprovedWorker = function () {
+  return (
+    this.role === "worker" &&
+    this.workerProfile?.verificationStatus === "approved"
+  );
+};
+
+// ============================================================
+// JSON TRANSFORM
+// ============================================================
+//
+// Never send sensitive information to frontend.
+//
+// ============================================================
+
 userSchema.set("toJSON", {
   transform: (_doc, ret) => {
     delete ret.password;
     delete ret.__v;
+
     return ret;
   },
 });
 
+// ============================================================
+// INDEXES
+// ============================================================
+
+userSchema.index({ email: 1 }, { unique: true });
+userSchema.index({ role: 1 });
+userSchema.index({ isActive: 1 });
+userSchema.index({ createdBy: 1 });
+
+// Useful for worker searching later.
+userSchema.index({
+  role: 1,
+  "workerProfile.city": 1,
+  "workerProfile.verificationStatus": 1,
+  "workerProfile.isAvailable": 1,
+});
+
+// ============================================================
+// EXPORTS
+// ============================================================
+
 export const ROLE_HIERARCHY = ROLES;
+
 export default mongoose.model("User", userSchema);
