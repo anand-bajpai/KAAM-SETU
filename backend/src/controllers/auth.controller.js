@@ -1,5 +1,7 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { notifyAdminsForCity } from "../services/notification.service.js";
+import { SOCKET_EVENTS, NOTIFICATION_TYPES } from "../constants/socketEvents.js";
 
 /**
  * ============================================================
@@ -363,6 +365,29 @@ export const registerWorker = async (
 
         profileImage: "",
       },
+    });
+
+    // --------------------------------------------------------
+    // Notify admins (real-time) — AFTER the worker account is
+    // committed. Fire-and-forget: a notification failure must never
+    // fail worker registration itself. Only admins whose managedCities
+    // includes this worker's city hear about it; super_admin always does.
+    // --------------------------------------------------------
+
+    notifyAdminsForCity({
+      city: user.workerProfile.city,
+      event: SOCKET_EVENTS.WORKER_VERIFICATION_REQUIRED,
+      type: NOTIFICATION_TYPES.WORKER_VERIFICATION_REQUIRED,
+      title: "New worker verification required",
+      message: `${user.name} registered as a worker in ${user.workerProfile.city}`,
+      data: {
+        workerId: user._id,
+        workerName: user.name,
+        city: user.workerProfile.city,
+        status: user.workerProfile.verificationStatus,
+      },
+    }).catch((error) => {
+      console.error(`[Notification] failed to send ${SOCKET_EVENTS.WORKER_VERIFICATION_REQUIRED}:`, error.message);
     });
 
     // --------------------------------------------------------
@@ -742,6 +767,29 @@ export const createStaff = async (
       });
     }
 
+    // An admin (not super_admin) needs explicit "manage_workers" permission,
+    // and the worker's city must fall inside the admin's managedCities.
+    if (role === "worker" && req.user.role === "admin") {
+      if (!req.user.hasPermission("manage_workers")) {
+        return res.status(403).json({
+          success: false,
+          message:
+            "Missing required permission: 'manage_workers'",
+        });
+      }
+
+      const managedCities =
+        req.user.adminProfile?.managedCities || [];
+
+      if (!city || !managedCities.includes(city.trim())) {
+        return res.status(403).json({
+          success: false,
+          message:
+            "You can only create workers within your managed cities",
+        });
+      }
+    }
+
     // --------------------------------------------------------
     // USER creation
     // --------------------------------------------------------
@@ -760,6 +808,19 @@ export const createStaff = async (
         success: false,
         message:
           "Only admin or super_admin can create user accounts through staff API",
+      });
+    }
+
+    // An admin (not super_admin) needs explicit "manage_users" permission.
+    if (
+      role === "user" &&
+      req.user.role === "admin" &&
+      !req.user.hasPermission("manage_users")
+    ) {
+      return res.status(403).json({
+        success: false,
+        message:
+          "Missing required permission: 'manage_users'",
       });
     }
 

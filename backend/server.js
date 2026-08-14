@@ -24,7 +24,20 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: "10mb" }));
+// `verify` stashes the exact raw request bytes on req.rawBody. Needed
+// ONLY so the Razorpay webhook route (src/controllers/payment.controller.js)
+// can recompute its HMAC signature over the untouched body — Razorpay
+// signs the raw bytes, and re-serializing req.body via JSON.stringify
+// can differ in key order/whitespace and silently break verification.
+// Every other route is completely unaffected by this.
+app.use(
+  express.json({
+    limit: "10mb",
+    verify: (req, res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
 

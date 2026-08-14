@@ -13,6 +13,16 @@ export function notFound(req, res, next) {
  */
 // eslint-disable-next-line no-unused-vars
 export function errorHandler(err, req, res, next) {
+  // A malformed Mongo ObjectId (e.g. a bad :id in a URL) throws a Mongoose
+  // CastError. That's a client mistake, not a server failure — surface it
+  // as 400 instead of the default 500 fallback below.
+  if (err.name === "CastError" && err.kind === "ObjectId") {
+    return res.status(400).json({
+      success: false,
+      message: `Invalid id: ${err.value}`,
+    });
+  }
+
   const statusCode = res.statusCode && res.statusCode !== 200 ? res.statusCode : 500;
 
   res.status(statusCode).json({
