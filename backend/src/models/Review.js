@@ -14,10 +14,22 @@ const reviewSchema = new mongoose.Schema(
 
     rating: { type: Number, required: true, min: 1, max: 5 },
     comment: { type: String, trim: true, maxlength: 1000 },
+
+    /**
+     * Soft-hide flag for admin moderation (see review.service.js
+     * moderateReview). Hidden reviews are excluded from the public
+     * listing AND from the worker's rating/reviewCount recalculation,
+     * but the row itself is never deleted.
+     */
+    isVisible: { type: Boolean, default: true },
   },
   { timestamps: true }
 );
 
-reviewSchema.index({ worker: 1 });
+// Public "GET /reviews/worker/:workerId" listing (newest/highest/lowest,
+// filtered to isVisible) without a full collection scan.
+reviewSchema.index({ worker: 1, isVisible: 1, createdAt: -1 });
+// "GET /reviews/me" — a user's own review history, newest first.
+reviewSchema.index({ user: 1, createdAt: -1 });
 
 export default mongoose.model("Review", reviewSchema);

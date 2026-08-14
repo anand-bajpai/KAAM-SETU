@@ -52,6 +52,16 @@ export const ADMIN_PERMISSIONS = [
   "manage_payments",
   "manage_services",
   "manage_categories",
+  // PHASE 5B-3 — cash commission settlement. Kept alongside
+  // "manage_payments" rather than folded into it: an admin who can see
+  // payments should not automatically be able to move real money-owed
+  // state (commissionStatus due -> settled) unless explicitly granted.
+  "manage_settlements",
+  // PHASE 5B-4 — financial reports/dashboard. Read-only, so kept as its
+  // own permission distinct from "manage_settlements"/"manage_payments":
+  // an admin can be trusted to VIEW financial numbers without also being
+  // trusted to move money-owed state or touch payments directly.
+  "view_financial_reports",
 ];
 
 // ============================================================
@@ -65,6 +75,33 @@ export const WORKER_VERIFICATION_STATUS = [
   "rejected",
   "suspended",
 ];
+
+// ============================================================
+// GEO POINT SCHEMA (PHASE 8)
+// ============================================================
+//
+// Defined as its own sub-schema (rather than an inline object) so
+// Mongoose never confuses the GeoJSON "type" field with its own
+// type-shorthand convention — the same ambiguity the Mongoose docs
+// warn about when nesting a field literally named "type".
+//
+// IMPORTANT: GeoJSON coordinate order is [longitude, latitude].
+// ============================================================
+
+const geoPointSchema = new mongoose.Schema(
+  {
+    type: {
+      type: String,
+      enum: ["Point"],
+      default: "Point",
+    },
+    coordinates: {
+      type: [Number],
+      default: undefined,
+    },
+  },
+  { _id: false }
+);
 
 // ============================================================
 // WORKER PROFILE SCHEMA
@@ -135,6 +172,28 @@ const workerProfileSchema = new mongoose.Schema(
     },
 
     /**
+     * PHASE 8 — optional GeoJSON point for distance-based worker
+     * search/matching. `city` above remains the primary/required
+     * location signal and continues to work on its own; `location`
+     * is an additive field only populated once a worker (or their
+     * device, via "Use my location") supplies coordinates.
+     *
+     * IMPORTANT: GeoJSON coordinate order is [longitude, latitude],
+     * NOT [latitude, longitude].
+     *
+     * `default: undefined` on both the subdocument and its
+     * `coordinates` array means a worker with no coordinates simply
+     * has no `location` field at all (rather than a Point with
+     * `[0, 0]`) — the 2dsphere index below is sparse by nature and
+     * will just skip these documents, so city-only workers are never
+     * mistaken for being located at Null Island.
+     */
+    location: {
+      type: geoPointSchema,
+      default: undefined,
+    },
+
+    /**
      * Worker verification workflow.
      *
      * pending
@@ -187,12 +246,26 @@ const workerProfileSchema = new mongoose.Schema(
     },
 
     /**
-     * Average worker rating.
+     * Average worker rating (Phase 7 — recalculated from the Review
+     * collection whenever a review is created, edited, hidden, or
+     * restored; see services/review.service.js. Never incremented
+     * blindly — the Review collection is the source of truth).
      */
     rating: {
       type: Number,
       min: 0,
       max: 5,
+      default: 0,
+    },
+
+    /**
+     * Number of *visible* reviews backing `rating` above. Deliberately
+     * separate from `completedJobs` below — a worker can have more
+     * completed jobs than reviews, since leaving a review is optional.
+     */
+    reviewCount: {
+      type: Number,
+      min: 0,
       default: 0,
     },
 
@@ -598,6 +671,14 @@ userSchema.index({
   "workerProfile.verificationStatus": 1,
   "workerProfile.isAvailable": 1,
 });
+
+// PHASE 8 — geospatial index for distance-based worker search/matching
+// ($geoNear / $near queries against workerProfile.location). Sparse by
+// nature for 2dsphere indexes: documents with no `location` field are
+// simply excluded from the index rather than indexed as [0, 0], so
+// city-only workers are unaffected and city-based search/filtering
+// above continues to work exactly as before.
+userSchema.index({ "workerProfile.location": "2dsphere" });
 
 // ============================================================
 // EXPORTS

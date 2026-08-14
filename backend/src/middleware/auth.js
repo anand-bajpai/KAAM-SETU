@@ -52,3 +52,28 @@ export function authorize(...allowedRoles) {
     });
   };
 }
+
+/**
+ * Restricts a route to admins who hold a specific `adminProfile.permissions`
+ * entry. Must run after `protect`. super_admin always passes — see
+ * `User.hasPermission()` on the model, which this delegates to so the
+ * permission rule lives in exactly one place.
+ *
+ *   router.patch("/:id/verify", protect, authorize("admin"), requirePermission("verify_workers"), verifyWorker)
+ */
+export function requirePermission(permission) {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ success: false, message: "Not authorized" });
+    }
+
+    if (!req.user.hasPermission(permission)) {
+      return res.status(403).json({
+        success: false,
+        message: `Missing required permission: '${permission}'`,
+      });
+    }
+
+    return next();
+  };
+}

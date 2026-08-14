@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { Link } from "react-router-dom";
 import { FiMenu, FiX, FiSearch, FiGlobe } from "react-icons/fi";
 import Container from "../common/Container";
 import Button from "../common/Button";
 import { APP_NAME, NAV_LINKS, LANGUAGES } from "../../constants";
 import { cn } from "../../utils/cn";
+import { useAuth, ROLE_DASHBOARD_PATH } from "../../context/AuthContext";
 
 function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [language, setLanguage] = useState(LANGUAGES[0].code);
+  const { user, isAuthenticated, logout } = useAuth();
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 12);
@@ -72,12 +75,26 @@ function Navbar() {
           <a href="#become-partner" className="btn-ghost text-sm">
             Become a Worker
           </a>
-          <a href="#login" className="btn-ghost text-sm">
-            Login
-          </a>
-          <Button href="#register" variant="primary" className="!py-2.5 !px-5 text-sm">
-            Register
-          </Button>
+
+          {isAuthenticated ? (
+            <>
+              <Link to={ROLE_DASHBOARD_PATH[user.role] || "/"} className="btn-ghost text-sm">
+                Dashboard
+              </Link>
+              <Button onClick={logout} variant="primary" className="!py-2.5 !px-5 text-sm">
+                Log out
+              </Button>
+            </>
+          ) : (
+            <>
+              <Link to="/login" className="btn-ghost text-sm">
+                Login
+              </Link>
+              <Button href="/register" variant="primary" className="!py-2.5 !px-5 text-sm">
+                Register
+              </Button>
+            </>
+          )}
         </div>
 
         {/* Mobile Toggle */}
@@ -118,12 +135,41 @@ function Navbar() {
               <a href="#become-partner" className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50">
                 Become a Worker
               </a>
-              <a href="#login" className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50">
-                Login
-              </a>
-              <Button href="#register" variant="primary" className="mt-2 w-full">
-                Register
-              </Button>
+
+              {isAuthenticated ? (
+                <>
+                  <Link
+                    to={ROLE_DASHBOARD_PATH[user.role] || "/"}
+                    onClick={() => setIsMenuOpen(false)}
+                    className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50"
+                  >
+                    Dashboard
+                  </Link>
+                  <Button
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      logout();
+                    }}
+                    variant="primary"
+                    className="mt-2 w-full"
+                  >
+                    Log out
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    to="/login"
+                    onClick={() => setIsMenuOpen(false)}
+                    className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50"
+                  >
+                    Login
+                  </Link>
+                  <Button href="/register" variant="primary" className="mt-2 w-full">
+                    Register
+                  </Button>
+                </>
+              )}
             </Container>
           </motion.nav>
         )}

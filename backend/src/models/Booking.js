@@ -11,6 +11,14 @@ import mongoose from "mongoose";
 
 const STATUSES = ["pending", "accepted", "rejected", "in_progress", "completed", "cancelled"];
 
+// Mirrors Payment.js's own enums (see models/Payment.js) — kept in sync
+// manually since Booking only stores a denormalized summary of whatever
+// the linked Payment document says. Payment is always the source of
+// truth; these fields exist purely so booking list/detail views don't
+// need a second query just to show payment status.
+const PAYMENT_METHODS = ["cash", "online"];
+const PAYMENT_STATUSES = ["pending", "processing", "paid", "failed", "cancelled", "refunded"];
+
 const bookingSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
@@ -28,16 +36,50 @@ const bookingSchema = new mongoose.Schema(
     // Set once the worker/admin has priced the job.
     price: { type: Number },
 
+    // ------------------------------------------------------------
+    // PAYMENT SUMMARY (Phase 5A) — denormalized from Payment.js.
+    // Written ONLY by controllers/payment.controller.js, never
+    // directly by booking.controller.js. Commission/earnings fields
+    // deliberately do not exist here — that's Phase 5B.
+    // ------------------------------------------------------------
+    paymentMethod: { type: String, enum: PAYMENT_METHODS },
+    paymentStatus: { type: String, enum: PAYMENT_STATUSES, default: "pending" },
+    paymentId: { type: mongoose.Schema.Types.ObjectId, ref: "Payment" },
+    totalAmount: { type: Number },
+
     // Free-text reason, filled in when a worker rejects or a user cancels.
     statusReason: { type: String, trim: true },
 
     completedAt: { type: Date },
+
+    // ------------------------------------------------------------
+    // PHASE 9B — admin booking operations. Deliberately minimal per
+    // spec: no separate assignment/status-history collection is
+    // introduced here (that belongs to a later, dedicated audit-log
+    // phase). This single field just records who last performed an
+    // administrative write (assign/reassign worker, admin cancel) on
+    // this booking — `updatedAt` (from `timestamps` below) already
+    // covers when. Left untouched by ordinary user/worker actions
+    // (accept/reject/start/complete/cancel) — those already have their
+    // own implicit actor (the booking's own user/worker).
+    // ------------------------------------------------------------
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },
   { timestamps: true }
 );
 
 bookingSchema.index({ worker: 1, status: 1 });
 bookingSchema.index({ user: 1, status: 1 });
+
+// PHASE 9B — admin booking list/search (GET /admin/bookings). Admin
+// queries commonly filter by city (scope) + status together and sort
+// by newest first, so a compound index on exactly that shape avoids
+// an in-memory sort on top of a collection scan. `status` and
+// `createdAt` alone are not indexed separately since every existing
+// query already goes through either this compound index or the
+// worker/user-scoped ones above — an extra single-field index on each
+// would just be redundant with no query it uniquely serves.
+bookingSchema.index({ city: 1, status: 1, createdAt: -1 });
 
 export const BOOKING_STATUSES = STATUSES;
 export default mongoose.model("Booking", bookingSchema);
