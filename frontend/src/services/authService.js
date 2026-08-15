@@ -30,3 +30,36 @@ export const createStaff = async (payload) => {
   const { data } = await apiClient.post("/auth/staff", payload);
   return data;
 };
+
+// ============================================================
+// PHASE 10B — email verification / password reset
+// ============================================================
+
+export const verifyEmail = async ({ email, otp }) => {
+  const { data } = await apiClient.post("/auth/verify-email", { email, otp });
+  return data;
+};
+
+export const resendVerification = async ({ email }) => {
+  const { data } = await apiClient.post("/auth/resend-verification", { email });
+  return data;
+};
+
+export const forgotPassword = async ({ email }) => {
+  const { data } = await apiClient.post("/auth/forgot-password", { email });
+  return data;
+};
+
+export const resetPassword = async ({ token, password, confirmPassword }) => {
+  const { data } = await apiClient.post("/auth/reset-password", { token, password, confirmPassword });
+  return data;
+};
+
+export const changePassword = async ({ currentPassword, newPassword, confirmPassword }) => {
+  const { data } = await apiClient.post("/auth/change-password", {
+    currentPassword,
+    newPassword,
+    confirmPassword,
+  });
+  return data;
+};

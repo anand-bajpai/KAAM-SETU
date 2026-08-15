@@ -62,6 +62,19 @@ export const ADMIN_PERMISSIONS = [
   // an admin can be trusted to VIEW financial numbers without also being
   // trusted to move money-owed state or touch payments directly.
   "view_financial_reports",
+  // PHASE 9D — operational dashboard + analytics (KPIs, booking/worker/
+  // complaint/payment analytics). Kept as its own permission for the
+  // same reason "view_financial_reports" is separate from
+  // "manage_settlements"/"manage_payments": viewing operational
+  // numbers (booking counts, complaint counts, worker counts, etc.)
+  // should not require every other manage_* permission an admin might
+  // not have been granted yet. This dashboard is read-only (spec
+  // section 19/37) — it never mutates anything — so a single
+  // read-scoped permission is enough; it does NOT imply
+  // view_financial_reports (the dashboard's payment/commission figures
+  // are summarized totals only, not the detailed reports that
+  // permission unlocks).
+  "view_dashboard",
 ];
 
 // ============================================================
@@ -476,10 +489,83 @@ const userSchema = new mongoose.Schema(
      * General account verification.
      *
      * This is separate from worker verificationStatus.
+     *
+     * PHASE 10B: this IS the "emailVerified" flag. Reused rather than
+     * adding a second, parallel `emailVerified` boolean — this field
+     * already meant exactly that (see comment above) and nothing in
+     * the codebase used it for anything else, so introducing a
+     * duplicate would just create two sources of truth for the same
+     * fact. Flipped to `true` by POST /auth/verify-email.
      */
     isVerified: {
       type: Boolean,
       default: false,
+    },
+
+    // ========================================================
+    // EMAIL VERIFICATION OTP — PHASE 10B
+    // ========================================================
+    //
+    // A 6-digit OTP is emailed on registration (and on
+    // POST /auth/resend-verification). Only the SHA-256 hash of the
+    // OTP is ever stored — see src/utils/tokens.js. Shared with
+    // password-reset in *shape* only; `otpPurpose` keeps the two
+    // uses from ever being cross-redeemed (an email-verification OTP
+    // cannot be replayed against a password-reset check, and vice
+    // versa, even if somehow both were outstanding at once).
+    // ========================================================
+
+    otpHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    otpExpires: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+
+    otpPurpose: {
+      type: String,
+      enum: ["email_verification", "password_reset"],
+      default: null,
+      select: false,
+    },
+
+    /**
+     * Failed verification attempts against the CURRENT otpHash.
+     * Reset to 0 every time a fresh OTP is generated. Once this hits
+     * OTP_MAX_ATTEMPTS (see auth.controller.js) the OTP is invalidated
+     * outright, forcing a resend rather than allowing unlimited guesses.
+     */
+    otpAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+
+    // ========================================================
+    // PASSWORD RESET TOKEN — PHASE 10B
+    // ========================================================
+    //
+    // A cryptographically random token (crypto.randomBytes) is sent
+    // ONLY in the reset-password email link. Only its SHA-256 hash is
+    // ever persisted, mirroring the OTP fields above — see
+    // src/utils/tokens.js.
+    // ========================================================
+
+    passwordResetTokenHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    passwordResetExpires: {
+      type: Date,
+      default: null,
+      select: false,
     },
 
     // ========================================================

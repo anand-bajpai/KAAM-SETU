@@ -15,6 +15,7 @@ import serviceRoutes from "./service.routes.js";
 import adminServiceRoutes from "./adminService.routes.js";
 import complaintRoutes from "./complaint.routes.js";
 import adminComplaintRoutes from "./adminComplaint.routes.js";
+import dashboardRoutes from "./dashboard.routes.js";
 
 const router = Router();
 
@@ -58,5 +59,12 @@ router.use("/admin/services", adminServiceRoutes);
 // mounting convention as the routes above).
 router.use("/complaints", complaintRoutes);
 router.use("/admin/complaints", adminComplaintRoutes);
+
+// PHASE 9D — admin + super admin operational dashboard/analytics.
+// Mounted at "/admin" (not "/admin/dashboard") since the module itself
+// declares the "/dashboard" and "/analytics" sub-paths — same
+// single-role-based-endpoint shape as every other "/admin/*" mount
+// above, see routes/dashboard.routes.js for the full rationale.
+router.use("/admin", dashboardRoutes);
 
 export default router;

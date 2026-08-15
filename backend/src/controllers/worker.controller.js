@@ -5,6 +5,8 @@ import { sendNotification } from "../services/notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES, ROOMS } from "../constants/socketEvents.js";
 import * as workerSearchService from "../services/workerSearch.service.js";
 import * as workerMatchingService from "../services/workerMatching.service.js";
+import { logAuditAction } from "../utils/auditLogger.js";
+import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "../constants/auditActions.js";
 
 /**
  * Fire-and-forget wrapper — see the identical pattern (and rationale)
@@ -349,6 +351,10 @@ async function setWorkerVerificationStatus(req, res, next, forcedStatus) {
     }
 
     const currentStatus = worker.workerProfile.verificationStatus;
+    // Captured BEFORE the transition below overwrites it — used only
+    // to distinguish WORKER_APPROVED from WORKER_REACTIVATED for the
+    // audit log (see notifyWorkerEvent-adjacent block further down).
+    const previousStatus = currentStatus;
 
     if (!isValidTransition(currentStatus, status)) {
       return res.status(409).json({

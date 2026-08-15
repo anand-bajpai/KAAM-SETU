@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import * as authService from "../../services/authService";
 import DashboardShell from "./DashboardShell";
+import OperationalDashboardPanel from "../../components/dashboard/OperationalDashboardPanel";
 import WorkerManagementPanel from "../../components/dashboard/WorkerManagementPanel";
 import BookingManagementPanel from "../../components/dashboard/BookingManagementPanel";
 import SettlementPanel from "../../components/dashboard/SettlementPanel";
@@ -74,7 +75,14 @@ function SuperAdminDashboard() {
 
   return (
     <DashboardShell title="Super Admin dashboard">
-      <h2 className="mb-4 text-lg font-semibold text-slate-900">Create an admin account</h2>
+      {/* PHASE 9D — global operational dashboard + analytics */}
+      <h2 className="mb-3 text-lg font-semibold text-slate-900">Operational overview</h2>
+      <p className="mb-4 text-sm text-slate-500">
+        Platform-wide — every city, regardless of admin city scope.
+      </p>
+      <OperationalDashboardPanel />
+
+      <h2 className="mb-4 mt-12 text-lg font-semibold text-slate-900">Create an admin account</h2>
 
       <form onSubmit={handleSubmit} className="max-w-lg space-y-4">
         <div>

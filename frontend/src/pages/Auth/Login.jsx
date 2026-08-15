@@ -55,6 +55,11 @@ function Login() {
             onChange={handleChange}
             className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-slate-500"
           />
+          <div className="mt-1 text-right">
+            <Link to="/forgot-password" className="text-xs font-medium text-slate-600 underline">
+              Forgot password?
+            </Link>
+          </div>
         </div>
 
         {error && <p className="text-sm text-red-600">{error}</p>}
