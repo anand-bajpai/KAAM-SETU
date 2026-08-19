@@ -1,4 +1,5 @@
 import { createAuditLog } from "../services/auditLog.service.js";
+import logger from "./logger.js";
 
 /**
  * ============================================================
@@ -17,11 +18,11 @@ import { createAuditLog } from "../services/auditLog.service.js";
  * break the business operation it's attached to, but it must also
  * never be silently swallowed with no trace. Both wrappers below
  * catch any error from createAuditLog() and report it through the
- * same console.error(...) convention already used everywhere else in
- * this codebase for fire-and-forget side effects that must not fail
- * the caller (see e.g. booking.controller.js#notifyBookingEvent,
- * payment.controller.js#notifyPaymentEvent) — this project has no
- * other centralized logger to route through.
+ * centralized application logger (src/utils/logger.js) — a failure to
+ * WRITE an audit record is itself a technical/system event (spec
+ * section 11's own example category), distinct from the audit record
+ * it failed to write, so it belongs in the application log, not a
+ * second AuditLog entry that would just risk failing the same way.
  * ============================================================
  */
 
@@ -77,7 +78,7 @@ export async function logAuditAction(
       userAgent: req?.headers?.["user-agent"] || null,
     });
   } catch (error) {
-    console.error(`[AuditLog] failed to record '${action}' on '${resourceType}':`, error.message);
+    logger.error("Audit log write failed", { action, resourceType, error: error.message });
   }
 }
 
@@ -113,7 +114,7 @@ export async function logSystemAction({ action, resourceType, resourceId = null,
       userAgent: null,
     });
   } catch (error) {
-    console.error(`[AuditLog] failed to record system action '${action}' on '${resourceType}':`, error.message);
+    logger.error("System audit log write failed", { action, resourceType, error: error.message });
   }
 }
 

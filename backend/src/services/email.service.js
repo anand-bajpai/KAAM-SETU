@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import logger from "../utils/logger.js";
 
 /**
  * ============================================================
@@ -16,12 +17,22 @@ import nodemailer from "nodemailer";
  *
  * DEV FALLBACK:
  * If EMAIL_HOST/EMAIL_USER/EMAIL_PASSWORD are not configured (e.g.
- * local development without a real SMTP account), emails are logged
- * to the console instead of thrown as a hard failure. This mirrors
- * how config/env.js treats a missing JWT_SECRET in development: loud
- * warning, not a crash, so the rest of the auth flow (account
- * creation, OTP generation, etc.) can still be exercised locally.
- * Production behaviour is different — see `getTransporter()` below.
+ * local development without a real SMTP account), sendEmail() simply
+ * simulates a successful send (`{ simulated: true }`) instead of
+ * throwing, so the rest of the auth flow (account creation, OTP
+ * generation, etc.) can still be exercised locally. Production
+ * behaviour is different — see `getTransporter()` below.
+ *
+ * PHASE 10D-2 CLEANUP: this module never logs the recipient address,
+ * email subject, HTML/text body, OTP, verification link, or reset
+ * link — in ANY environment, including the dev-fallback path (that
+ * used to console.warn the full email body, including the OTP/reset
+ * link, purely as a local-dev convenience; removed here since the
+ * whole point of this phase is that those values must never reach a
+ * log, dev included). Only a `type` tag (a caller-supplied label like
+ * "verification_otp" — never derived from the subject/body text) and
+ * the technical outcome (sent / not configured / provider error) are
+ * ever logged, via the centralized logger.
  * ============================================================
  */
 
@@ -61,34 +72,43 @@ function getTransporter() {
 
 /**
  * Sends a single email. Never throws for a missing SMTP config in
- * non-production (logs instead) so local/dev auth flows keep working
- * without real credentials; DOES throw in production so a controller
- * can decide how to respond (auth flows below deliberately swallow
- * this — see each helper's comment — so a slow/broken mail provider
- * can never turn into a leaked "this email exists" signal or a 500
- * that blocks account creation).
+ * non-production (simulates instead) so local/dev auth flows keep
+ * working without real credentials; DOES throw in production so a
+ * controller can decide how to respond (auth flows below deliberately
+ * swallow this — see each helper's comment — so a slow/broken mail
+ * provider can never turn into a leaked "this email exists" signal or
+ * a 500 that blocks account creation).
+ *
+ * `type` is an optional, caller-supplied technical label (e.g.
+ * "verification_otp", "password_reset") used ONLY for structured
+ * logging below — never the recipient, subject, or body.
  */
-export async function sendEmail({ to, subject, html, text }) {
+export async function sendEmail({ to, subject, html, text, type }) {
   if (!isEmailConfigured()) {
-    const message = "[EmailService] EMAIL_HOST/EMAIL_USER/EMAIL_PASSWORD not configured — logging email instead of sending.";
     if (process.env.NODE_ENV === "production") {
-      console.error(message);
+      logger.error("Email service is not configured", { provider: "smtp", type });
       throw new Error("Email service is not configured");
     }
-    console.warn(message);
-    console.warn(`[EmailService] To: ${to} | Subject: ${subject}\n${text || html}`);
+    logger.warn("Email service is not configured — simulating send", { provider: "smtp", type });
     return { simulated: true };
   }
 
   const transporter = getTransporter();
 
-  return transporter.sendMail({
-    from: process.env.EMAIL_FROM || `"KaamSetu" <no-reply@kaamsetu.in>`,
-    to,
-    subject,
-    html,
-    text,
-  });
+  try {
+    const result = await transporter.sendMail({
+      from: process.env.EMAIL_FROM || `"KaamSetu" <no-reply@kaamsetu.in>`,
+      to,
+      subject,
+      html,
+      text,
+    });
+    logger.info("Email sent", { provider: "smtp", type });
+    return result;
+  } catch (error) {
+    logger.error("Email send failed", { provider: "smtp", type, error: error.message });
+    throw error;
+  }
 }
 
 // ============================================================
@@ -141,6 +161,7 @@ export async function sendVerificationOtpEmail({ to, name, otp, expiresMinutes }
     subject: "Verify your KaamSetu email address",
     html,
     text: `Your KaamSetu email verification code is ${otp}. It expires in ${expiresMinutes} minutes.`,
+    type: "verification_otp",
   });
 }
 
@@ -172,6 +193,7 @@ export async function sendPasswordResetEmail({ to, name, resetUrl, expiresMinute
     subject: "Reset your KaamSetu password",
     html,
     text: `Reset your KaamSetu password: ${resetUrl} (expires in ${expiresMinutes} minutes)`,
+    type: "password_reset",
   });
 }
 

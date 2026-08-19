@@ -75,6 +75,14 @@ export const ADMIN_PERMISSIONS = [
   // are summarized totals only, not the detailed reports that
   // permission unlocks).
   "view_dashboard",
+  // PHASE 10C-2 — audit log read access (list + detail). Its own
+  // permission for the same reason "view_dashboard"/
+  // "view_financial_reports" are separate from every manage_*
+  // permission: viewing the audit trail is read-only and sensitive in
+  // a different way (it can reveal OTHER admins' actions, not just
+  // operational numbers), so it should never be implied by an
+  // unrelated manage_* grant.
+  "view_audit_logs",
 ];
 
 // ============================================================
@@ -377,7 +385,10 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
-      index: true,
+      // NOTE: no `index: true` here — the unique index is declared
+      // explicitly via `userSchema.index({ email: 1 }, { unique: true })`
+      // below. Declaring both caused a duplicate-index warning at
+      // startup (PHASE 10E-4).
 
       match: [
         /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
@@ -436,7 +447,8 @@ const userSchema = new mongoose.Schema(
         message: "Invalid user role",
       },
       default: "user",
-      index: true,
+      // NOTE: no `index: true` here — see `userSchema.index({ role: 1 })`
+      // below (PHASE 10E-4: removed duplicate-index warning).
     },
 
     // ========================================================
@@ -462,7 +474,8 @@ const userSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       default: null,
-      index: true,
+      // NOTE: no `index: true` here — see
+      // `userSchema.index({ createdBy: 1 })` below (PHASE 10E-4).
     },
 
     // ========================================================
@@ -478,7 +491,8 @@ const userSchema = new mongoose.Schema(
     isActive: {
       type: Boolean,
       default: true,
-      index: true,
+      // NOTE: no `index: true` here — see
+      // `userSchema.index({ isActive: 1 })` below (PHASE 10E-4).
     },
 
     // ========================================================
@@ -745,7 +759,9 @@ userSchema.set("toJSON", {
 // INDEXES
 // ============================================================
 
-userSchema.index({ email: 1 }, { unique: true });
+// email's unique index is already created by `unique: true` on the
+// field above — no separate `userSchema.index({ email: 1 })` needed
+// (removing it fixed a duplicate-index warning at startup, PHASE 10E-4).
 userSchema.index({ role: 1 });
 userSchema.index({ isActive: 1 });
 userSchema.index({ createdBy: 1 });

@@ -1,4 +1,5 @@
 import { getDashboardStats, getAnalytics, DashboardError } from "../services/dashboard.service.js";
+import { getAllQueueStats } from "../services/queueMonitor.service.js";
 
 /**
  * ============================================================
@@ -53,4 +54,23 @@ export async function getDashboardAnalytics(req, res, next) {
   }
 }
 
-export default { getDashboard, getDashboardAnalytics };
+// GET /api/v1/admin/queues — PHASE 13B-2B
+// Read-only BullMQ job-count diagnostics (waiting/active/completed/
+// failed/delayed) for the email/notification/cleanup queues, plus the
+// cleanup worker's running state. Reuses this router's existing
+// protect + authorize("admin") + requirePermission("view_dashboard")
+// gate (see routes/dashboard.routes.js) rather than inventing a new
+// permission or a separate queue-management endpoint (spec section
+// 13: "do NOT create a public queue-management endpoint... a safe
+// diagnostic/health mechanism is sufficient"). Never exposes job
+// payloads or any credential — see services/queueMonitor.service.js.
+export async function getQueueDiagnostics(req, res, next) {
+  try {
+    const queues = await getAllQueueStats();
+    res.status(200).json({ success: true, queues });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export default { getDashboard, getDashboardAnalytics, getQueueDiagnostics };

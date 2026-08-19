@@ -87,8 +87,17 @@ export const AUDIT_ACTIONS = Object.freeze({
   // ----------------------------------------------------------
   // PAYMENT
   // ----------------------------------------------------------
+  // PHASE 10E-2: PAYMENT_CREATED/PAYMENT_VERIFIED/PAYMENT_FAILED/
+  // CASH_PAYMENT_CONFIRMED are wired in payment.controller.js.
+  // PAYMENT_REFUNDED is defined for schema/filter completeness (see
+  // the PAYMENT_STATUSES "refunded" state in models/Payment.js) but
+  // NOT YET WIRED — no endpoint in this codebase ever sets a payment
+  // to "refunded" yet, so there is no call site for it.
+  PAYMENT_CREATED: "PAYMENT_CREATED",
   PAYMENT_VERIFIED: "PAYMENT_VERIFIED",
   PAYMENT_FAILED: "PAYMENT_FAILED",
+  PAYMENT_REFUNDED: "PAYMENT_REFUNDED", // NOT YET WIRED — no refund endpoint exists yet.
+  CASH_PAYMENT_CONFIRMED: "CASH_PAYMENT_CONFIRMED",
 
   // ----------------------------------------------------------
   // COMMISSION

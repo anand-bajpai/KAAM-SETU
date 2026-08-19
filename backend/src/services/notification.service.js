@@ -1,7 +1,12 @@
 import Notification from "../models/Notification.js";
 import User from "../models/User.js";
-import { getIO } from "../sockets/index.js";
 import { ROOMS } from "../constants/socketEvents.js";
+// Imported as the default object (not a named import) so unit tests
+// can mock queueNotificationEmit with node:test's `t.mock.method(...)`
+// without an ESM-mocking loader — same mockability rationale as every
+// other default-object import in this project (see e.g.
+// workers/email.worker.js's own import comment).
+import queueService from "./queueService.js";
 
 /**
  * ============================================================
@@ -12,13 +17,17 @@ import { ROOMS } from "../constants/socketEvents.js";
  * someone. Every call here:
  *
  *   1. Saves a Notification document (durable — survives the
- *      recipient being offline).
- *   2. Emits the matching Socket.IO event to that recipient's room,
- *      IF they're currently connected (getIO() may be null if the
- *      server hasn't finished booting sockets yet, and the room may
- *      simply have no one in it — both are fine, both are silently
- *      skipped, since the DB row is what actually matters for
- *      "notification didn't disappear").
+ *      recipient being offline). This step is always synchronous and
+ *      always awaited — MongoDB is, and remains, the source of truth.
+ *   2. Hands the matching Socket.IO event off to
+ *      services/queueService.js#queueNotificationEmit (PHASE 13B-2A),
+ *      which either queues it (BullMQ/Redis available) or emits it
+ *      inline right away (not available) — either way, IF the
+ *      recipient is currently connected. Socket.IO may not be ready
+ *      yet, or the room may simply have no one in it — both are fine,
+ *      both are silently skipped (see workers/notification.worker.js),
+ *      since the DB row from step 1 is what actually matters for
+ *      "notification didn't disappear".
  *
  * Controllers must call these functions AFTER the triggering DB
  * write has already succeeded (see booking.controller.js /
@@ -48,18 +57,27 @@ export async function sendNotification({ recipientId, room, event, type, title, 
     data,
   });
 
-  const io = getIO();
-  if (io) {
-    io.to(room || ROOMS.user(recipientId.toString())).emit(event, {
-      ...data,
-      notificationId: notification._id,
-      type,
-      title,
-      message,
-      isRead: false,
-      createdAt: notification.createdAt,
-    });
-  }
+  const targetRoom = room || ROOMS.user(recipientId.toString());
+  const payload = {
+    ...data,
+    notificationId: notification._id,
+    type,
+    title,
+    message,
+    isRead: false,
+    createdAt: notification.createdAt,
+  };
+
+  // PHASE 13B-2A: the real-time emit itself is handed off to the
+  // notification queue/worker (queueNotificationEmit() never throws
+  // and never blocks — see queueService.js — so this stays a plain
+  // await with no try/catch needed here, same as before this phase).
+  await queueService.queueNotificationEmit({
+    notificationId: notification._id.toString(),
+    room: targetRoom,
+    event,
+    payload,
+  });
 
   return notification;
 }

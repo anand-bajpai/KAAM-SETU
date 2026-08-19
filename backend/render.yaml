@@ -1,0 +1,183 @@
+# ==================================================================
+# Render config-as-code — KaamSetu backend
+# ==================================================================
+# PHASE 11A: this file is DEPLOYMENT CONFIGURATION ONLY. No deployment
+# was performed — no Render connector/account was used this phase (by
+# request). This is what you'd commit to the repo root and connect a
+# Render "Blueprint" to, or use as a reference when creating the Web
+# Service by hand in the Render dashboard.
+#
+# Web Service (not Static Site / Background Worker) is required
+# because this app is a long-running Express process with a native
+# Socket.IO WebSocket layer attached to the same HTTP server
+# (src/sockets/index.js) — that rules out any serverless/functions
+# product on any platform, not just Render.
+# ==================================================================
+
+services:
+  - type: web
+    name: kaamsetu-backend
+    runtime: node
+    plan: starter # smallest paid plan with no spin-down; adjust to your traffic
+    region: oregon # pick the region closest to your MongoDB Atlas cluster
+    branch: main
+
+    # PHASE 10E-4/10E-2: npm ci is required — the app relies on
+    # package-lock.json being respected exactly, and production startup
+    # already refuses to boot without MONGO_URI/JWT_SECRET (see
+    # src/config/env.js), so a bad `npm install` resolution should never
+    # be the thing masking that.
+    buildCommand: npm ci
+
+    # node server.js, via the existing npm script — never nodemon in
+    # production (nodemon is a devDependency only).
+    startCommand: npm start
+
+    # Render's own health-check probe. Per spec section 13: an
+    # unauthenticated endpoint that also confirms the app can actually
+    # serve traffic (MongoDB connected), NOT the liveness-only /health.
+    # src/controllers/healthController.js#getReadiness returns 503 (not
+    # 200) if MongoDB isn't connected, so Render will correctly hold
+    # traffic back from an instance whose DB connection dropped.
+    healthCheckPath: /api/v1/health/ready
+
+    # ------------------------------------------------------------
+    # ENVIRONMENT VARIABLES
+    # ------------------------------------------------------------
+    # Every var below is read somewhere in the codebase — see
+    # .env.example for the full explanation of each. NONE of these
+    # values are filled in here; `sync: false` means Render will
+    # prompt you to type the real value into its dashboard at
+    # deploy/blueprint-creation time, and it is stored as an encrypted
+    # secret there, never in this file or in Git.
+    #
+    # PORT is deliberately NOT listed — Render injects its own PORT
+    # automatically, and server.js already reads process.env.PORT with
+    # no hardcoded fallback needed in production (see .env.example's
+    # own note on this).
+    # ------------------------------------------------------------
+    envVars:
+      - key: NODE_ENV
+        value: production # the only non-secret value pinned in this file
+
+      - key: MONGO_URI
+        sync: false # MongoDB Atlas production connection string
+
+      - key: JWT_SECRET
+        sync: false # generate with: node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+
+      - key: JWT_EXPIRES_IN
+        value: 7d
+
+      # ---- CORS / frontend ----------------------------------------
+      # PHASE 11A step 10: do NOT fill these with a guessed or
+      # temporary URL. Leave unset (or set to a real, already-deployed
+      # frontend origin) until the frontend actually exists and its
+      # real URL is known. CORS_ORIGIN falls back to CLIENT_URL if
+      # unset — see server.js — never to "*".
+      - key: CLIENT_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+
+      # ---- Reverse proxy -------------------------------------------
+      # Render sits exactly one hop in front of your app (its own
+      # edge/load balancer), so "1" is correct here — NOT "true"
+      # (trust every hop), which would let a client spoof its own
+      # X-Forwarded-For and bypass IP-based rate limiting.
+      - key: TRUST_PROXY
+        value: "1"
+
+      # ---- Razorpay (online payments) -------------------------------
+      # Use TEST credentials (rzp_test_...) first, per spec section 21.
+      # Never switch to rzp_live_... until this phase's live testing is
+      # actually done against test mode successfully.
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: PLATFORM_COMMISSION_PERCENT
+        value: "10"
+
+      # ---- Email (SMTP) ----------------------------------------------
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_PORT
+        value: "587"
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_PASSWORD
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+
+      # ---- Cloudinary --------------------------------------------
+      # Configured per spec section 24 even though no upload route
+      # currently exists in this codebase (see PHASE_10E-4 report) —
+      # harmless to set now, required for nothing yet.
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+
+      # ---- Redis (caching + background email queue + Socket.IO adapter) -----------------
+      # PHASE 13A / 13B-1 / 13C-1. Optional for the CURRENT single-instance
+      # deployment below (no `numInstances` set here — defaults to 1) —
+      # leave unset to run exactly as before (every cache lookup is a
+      # miss, MongoDB serves every request, emails send inline instead
+      # of via the queue, and Socket.IO uses its default in-memory
+      # adapter, which is already correct for one instance).
+      #
+      # PHASE 13C-1: if `numInstances` is ever raised above 1 on this
+      # service (or any other horizontal scaling is introduced),
+      # REDIS_URL becomes REQUIRED — Socket.IO's Redis adapter (see
+      # src/sockets/index.js) needs it to fan real-time events out
+      # across instances; without it, events emitted from one instance
+      # would silently never reach clients connected to another.
+      #
+      # PRODUCTION REDIS: NOT VERIFIED — no managed Redis instance has
+      # been provisioned or connected to this service as part of any
+      # phase so far. Do not treat this project as multi-instance
+      # production ready until a real REDIS_URL is set here AND
+      # cross-instance delivery has been verified against it.
+      #
+      # When provisioning a managed Redis instance (e.g. Render's own
+      # Key Value/Redis add-on, Upstash, etc.), point this at its
+      # connection string. Never a bare host/port — REDIS_URL is the
+      # only Redis config this app reads (see src/config/redis.js).
+      - key: REDIS_URL
+        sync: false
+
+      # ---- Background email worker (optional — sane default exists) --
+      - key: EMAIL_WORKER_CONCURRENCY
+        value: "5"
+
+      # ---- Background notification worker (optional — sane default) --
+      - key: NOTIFICATION_WORKER_CONCURRENCY
+        value: "10"
+
+      # ---- Background cleanup worker (optional — sane defaults) ------
+      # PHASE 13B-2B. See .env.example for the full explanation — this
+      # worker only clears already-expired OTP/password-reset token
+      # fields and trims old BullMQ jobs; it never touches business
+      # data. Currently runs IN this same Web Service process (see the
+      # "worker deployment" note in README/PHASE_13B2B report) — a
+      # separate Render Background Worker is not required at this
+      # traffic scale, since the schedule fires once a day and each run
+      # is a handful of fast Mongo/Redis operations.
+      - key: CLEANUP_WORKER_CONCURRENCY
+        value: "1"
+      - key: CLEANUP_CRON
+        value: "0 3 * * *"
+
+      # ---- Logging / rate limiting (optional — sane defaults exist) --
+      - key: LOG_LEVEL
+        value: info
+      - key: GLOBAL_RATE_LIMIT_MAX
+        value: "300"
+      - key: SLOW_REQUEST_MS
+        value: "1000"

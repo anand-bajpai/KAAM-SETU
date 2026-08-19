@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { protect, authorize, requirePermission } from "../middleware/auth.js";
-import { getDashboard, getDashboardAnalytics } from "../controllers/dashboard.controller.js";
+import { getDashboard, getDashboardAnalytics, getQueueDiagnostics } from "../controllers/dashboard.controller.js";
 
 /**
  * ============================================================
@@ -11,6 +11,8 @@ import { getDashboard, getDashboardAnalytics } from "../controllers/dashboard.co
  *   GET /api/v1/admin/dashboard   — operational KPIs (spec sections 3, 4, 7, 8)
  *   GET /api/v1/admin/analytics   — booking/worker/service/complaint/
  *                                    payment/commission analytics (spec section 22)
+ *   GET /api/v1/admin/queues      — PHASE 13B-2B: read-only BullMQ queue
+ *                                    diagnostics (job counts only)
  *
  * A SINGLE role-based dashboard endpoint (rather than separate
  * /admin/dashboard + /super-admin/dashboard routes) per spec section 8:
@@ -40,5 +42,10 @@ router.use(protect, authorize("admin"), requirePermission("view_dashboard"));
 
 router.get("/dashboard", getDashboard);
 router.get("/analytics", getDashboardAnalytics);
+
+// PHASE 13B-2B — GET /api/v1/admin/queues: read-only BullMQ queue
+// diagnostics (job counts only, never payloads). Same admin gate as
+// every route on this router — see dashboard.controller.js#getQueueDiagnostics.
+router.get("/queues", getQueueDiagnostics);
 
 export default router;

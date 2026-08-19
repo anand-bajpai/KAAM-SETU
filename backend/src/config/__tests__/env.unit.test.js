@@ -69,3 +69,61 @@ test("assertSecurityEnv: development + a proper secret produces no warnings", ()
   assert.equal(result.status, 0);
   assert.equal(result.stderr.trim(), "");
 });
+
+// ============================================================
+// assertDatabaseEnv — PHASE 10E-2
+// ============================================================
+// Same spawnSync-based approach as assertSecurityEnv above, and for
+// the same reason: assertDatabaseEnv() calls process.exit(1) on the
+// production+missing-URI path, which must be observed as a genuinely
+// separate process exiting — not mocked out in-process.
+
+function runAssertDatabaseEnv(env) {
+  return spawnSync(
+    process.execPath,
+    ["-e", `import('${envModulePath.replace(/\\/g, "\\\\")}').then(m => { m.assertDatabaseEnv(); console.log('SURVIVED'); })`],
+    { env: { ...process.env, ...env }, encoding: "utf8" }
+  );
+}
+
+test("assertDatabaseEnv: production + missing MONGO_URI exits(1) and never boots", () => {
+  const result = runAssertDatabaseEnv({ NODE_ENV: "production", MONGO_URI: "" });
+  assert.equal(result.status, 1);
+  assert.doesNotMatch(result.stdout, /SURVIVED/);
+  assert.match(result.stderr, /MONGO_URI is required in production/);
+});
+
+test("assertDatabaseEnv: production + missing MONGO_URI never logs a URI, username, or password", () => {
+  // No real MONGO_URI is ever set in this test — asserting the negative
+  // (no connection-string-shaped substring appears anywhere in the
+  // process's own output) so a future regression that starts
+  // interpolating process.env.MONGO_URI into the message would be
+  // caught even without a "real" credential to search for.
+  const result = runAssertDatabaseEnv({ NODE_ENV: "production", MONGO_URI: "" });
+  assert.doesNotMatch(result.stderr, /mongodb(\+srv)?:\/\//i);
+  assert.doesNotMatch(result.stdout, /mongodb(\+srv)?:\/\//i);
+});
+
+test("assertDatabaseEnv: production + a valid-looking MONGO_URI boots normally (does not exit)", () => {
+  const result = runAssertDatabaseEnv({
+    NODE_ENV: "production",
+    MONGO_URI: "mongodb+srv://produser:prodpass@cluster0.example.mongodb.net/kaamsetu",
+  });
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /SURVIVED/);
+  // The function only validates presence, never logs the value itself
+  // on the success path either.
+  assert.doesNotMatch(result.stderr, /produser|prodpass/);
+});
+
+test("assertDatabaseEnv: development + missing MONGO_URI does not exit (connectDB() itself warns — see db.unit.test.js)", () => {
+  const result = runAssertDatabaseEnv({ NODE_ENV: "development", MONGO_URI: "" });
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /SURVIVED/);
+});
+
+test("assertDatabaseEnv: test env (NODE_ENV unset/'test') + missing MONGO_URI does not exit", () => {
+  const result = runAssertDatabaseEnv({ NODE_ENV: "test", MONGO_URI: "" });
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /SURVIVED/);
+});

@@ -2,10 +2,12 @@ import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import { notifyAdminsForCity } from "../services/notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES } from "../constants/socketEvents.js";
-import { sendVerificationOtpEmail, sendPasswordResetEmail } from "../services/email.service.js";
+import { queueEmail } from "../services/queueService.js";
+import { EMAIL_JOB_TYPES } from "../constants/emailJobs.js";
 import { generateOtp, generateRawToken, hashSecret, safeCompareHash, minutesFromNow } from "../utils/tokens.js";
 import { logAuditAction } from "../utils/auditLogger.js";
 import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "../constants/auditActions.js";
+import logger from "../utils/logger.js";
 
 /**
  * ============================================================
@@ -153,15 +155,17 @@ const findExistingUser = async (email) => {
 //
 // Shared by register(), registerWorker(), and resendVerification().
 // Generates a fresh OTP, stores ONLY its hash (never the raw code),
-// resets the attempt counter, and emails the raw OTP.
+// resets the attempt counter, and queues the email carrying the raw
+// OTP.
 //
-// A failed email SEND never fails the caller (registration or
-// resend) — the OTP is still created and persisted so the user can
-// request a resend or (for registration) so a working account still
-// exists. This mirrors the fire-and-forget pattern already used for
-// notifyAdminsForCity() in registerWorker() below: a downstream
-// notification failure must never roll back the account/state change
-// that already succeeded.
+// PHASE 13B-1: the email now goes through queueService.queueEmail()
+// instead of calling email.service.js directly — the HTTP request
+// (registration/resend) no longer waits on SMTP at all, whether or
+// not a background queue is available (see queueService.js's own doc
+// comment for the inline-fallback behavior when Redis isn't
+// configured). queueEmail() never throws, so — same guarantee as the
+// try/catch this replaced — a slow/broken mail provider can never
+// turn into a 500 that blocks registration.
 // ============================================================
 
 const issueEmailVerificationOtp = async (user) => {
@@ -174,16 +178,16 @@ const issueEmailVerificationOtp = async (user) => {
 
   await user.save({ validateBeforeSave: false });
 
-  try {
-    await sendVerificationOtpEmail({
-      to: user.email,
-      name: user.name,
-      otp: rawOtp,
-      expiresMinutes: OTP_EXPIRES_MINUTES,
-    });
-  } catch (error) {
-    console.error(`[EmailService] failed to send verification OTP to ${user.email}:`, error.message);
-  }
+  await queueEmail(EMAIL_JOB_TYPES.VERIFICATION_OTP, {
+    userId: user._id,
+    otp: rawOtp,
+    expiresMinutes: OTP_EXPIRES_MINUTES,
+    // One-way hash already computed above — reused only so
+    // queueService can build a deterministic job id and dedupe an
+    // accidental double-enqueue of this exact OTP. Never the raw
+    // secret itself.
+    secretHash: user.otpHash,
+  });
 };
 
 // ============================================================
@@ -460,7 +464,10 @@ export const registerWorker = async (
         status: user.workerProfile.verificationStatus,
       },
     }).catch((error) => {
-      console.error(`[Notification] failed to send ${SOCKET_EVENTS.WORKER_VERIFICATION_REQUIRED}:`, error.message);
+      logger.error("Notification delivery failed", {
+        event: SOCKET_EVENTS.WORKER_VERIFICATION_REQUIRED,
+        error: error.message,
+      });
     });
 
     // --------------------------------------------------------
@@ -1315,16 +1322,17 @@ export const forgotPassword = async (req, res, next) => {
 
       const resetUrl = `${FRONTEND_URL}/reset-password?token=${rawToken}`;
 
-      try {
-        await sendPasswordResetEmail({
-          to: user.email,
-          name: user.name,
-          resetUrl,
-          expiresMinutes: PASSWORD_RESET_EXPIRES_MINUTES,
-        });
-      } catch (error) {
-        console.error(`[EmailService] failed to send password reset email to ${user.email}:`, error.message);
-      }
+      // PHASE 13B-1: queued instead of sent inline — see
+      // issueEmailVerificationOtp()'s comment above for the same
+      // rationale. queueEmail() never throws, so a broken mail
+      // provider still can never turn into a leaked "this account
+      // exists" signal or a blocked response.
+      await queueEmail(EMAIL_JOB_TYPES.PASSWORD_RESET, {
+        userId: user._id,
+        resetUrl,
+        expiresMinutes: PASSWORD_RESET_EXPIRES_MINUTES,
+        secretHash: user.passwordResetTokenHash,
+      });
 
       // PHASE 10C-1 — only logged when an account actually exists;
       // the generic response above already avoids revealing that

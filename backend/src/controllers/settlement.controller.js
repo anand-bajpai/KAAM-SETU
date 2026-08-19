@@ -6,6 +6,7 @@ import {
 } from "../services/settlement.service.js";
 import { sendNotification } from "../services/notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES, ROOMS } from "../constants/socketEvents.js";
+import logger from "../utils/logger.js";
 
 /**
  * ============================================================
@@ -28,7 +29,7 @@ import { SOCKET_EVENTS, NOTIFICATION_TYPES, ROOMS } from "../constants/socketEve
 // durably committed by the time this runs.
 function notifySettlementEvent(payload) {
   sendNotification(payload).catch((error) => {
-    console.error(`[Notification] failed to send ${payload.event}:`, error.message);
+    logger.error("Notification delivery failed", { event: payload.event, error: error.message });
   });
 }
 

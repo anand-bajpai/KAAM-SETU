@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+
+# Environment files — NEVER commit real secrets.
+# Only .env.example (placeholders only) is tracked.
+.env
+.env.local
+.env.*.local
+.env.development
+.env.production
+.env.test
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Coverage / test output
+coverage/
+.nyc_output/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Build artifacts (none currently produced by this backend, kept for
+# forward-compatibility if a build/dist step is ever added)
+dist/
+build/
+
+# Uploads — only relevant if local/ephemeral file storage is ever used
+# instead of Cloudinary. Safe to keep even though Cloudinary is the
+# current storage backend (see PHASE 10E-1 section 19).
+uploads/
+tmp/

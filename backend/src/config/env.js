@@ -1,11 +1,15 @@
 /**
  * ============================================================
- * SECURITY-CRITICAL ENV VALIDATION — PHASE 10A
+ * SECURITY-CRITICAL ENV VALIDATION — PHASE 10A / PHASE 10E-2
  * ============================================================
  *
  * Same module convention as config/commission.js/config/razorpay.js —
  * a single source of truth other files read from, never
- * `process.env.X` scattered directly through the codebase.
+ * `process.env.X` scattered directly through the codebase. This is
+ * also the ONE place startup-blocking env validation lives — no
+ * second/competing validation system is introduced elsewhere (e.g.
+ * config/db.js does NOT independently decide to exit the process;
+ * see assertDatabaseEnv() below and its call site in server.js).
  *
  * UNLIKE config/commission.js, this module does NOT fall back to a
  * default when JWT_SECRET is missing/weak. Spec section 3 is explicit:
@@ -16,11 +20,12 @@
  * valid — so this fails LOUD and HARD instead of quietly patching over
  * a missing secret the way the commission-rate default does.
  *
- * Call `assertSecurityEnv()` once at boot, before the HTTP server
- * starts accepting connections (see server.js). The already-existing
- * per-request guard in controllers/auth.controller.js#generateToken
- * stays in place as defense-in-depth — this module's job is to catch
- * the misconfiguration BEFORE the process ever starts serving traffic,
+ * Call `assertSecurityEnv()`/`assertDatabaseEnv()` once each at boot,
+ * before the HTTP server starts accepting connections (see
+ * server.js). The already-existing per-request guard in
+ * controllers/auth.controller.js#generateToken stays in place as
+ * defense-in-depth — this module's job is to catch the
+ * misconfiguration BEFORE the process ever starts serving traffic,
  * rather than only on the first login/register call.
  * ============================================================
  */
@@ -65,6 +70,45 @@ export function assertSecurityEnv() {
   if (isProduction && knownPlaceholders.includes(secret.toLowerCase())) {
     console.error("[Security] JWT_SECRET is set to a known placeholder value — refusing to start.");
     process.exit(1);
+  }
+}
+
+/**
+ * ============================================================
+ * assertDatabaseEnv — PHASE 10E-2
+ * ============================================================
+ *
+ * MONGO_URI is optional in development (see config/db.js#connectDB,
+ * which logs a warning and boots without a database connection when
+ * it's unset — deliberately preserved, existing, tested behavior that
+ * lets local dev/CI run without a real Mongo instance). That fallback
+ * is NOT acceptable in production: an API silently running with no
+ * database is far worse than an API that never started, since every
+ * request would then fail unpredictably deep inside a controller
+ * instead of at boot.
+ *
+ * Mirrors assertSecurityEnv()'s exact shape/convention: fails LOUD
+ * and HARD (console.error + process.exit(1)) in production, warns
+ * and continues in development — and, same as that function, NEVER
+ * includes the URI itself (or any credential that might be embedded
+ * in it) in the message it prints, since the whole point is not to
+ * leak that value into logs/terminal output.
+ * ============================================================
+ */
+export function assertDatabaseEnv() {
+  const isProduction = process.env.NODE_ENV === "production";
+  const uri = process.env.MONGO_URI;
+
+  if (!uri) {
+    if (isProduction) {
+      console.error("[Database] MONGO_URI is required in production. Refusing to start.");
+      process.exit(1);
+    }
+    // Local/dev/test convenience — config/db.js#connectDB() logs this
+    // exact situation again (via the centralized logger, once actually
+    // called) and boots without a database connection. Nothing further
+    // to do here; this function's only job in this branch is to NOT
+    // exit the process.
   }
 }
 

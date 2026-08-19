@@ -16,6 +16,8 @@ import adminServiceRoutes from "./adminService.routes.js";
 import complaintRoutes from "./complaint.routes.js";
 import adminComplaintRoutes from "./adminComplaint.routes.js";
 import dashboardRoutes from "./dashboard.routes.js";
+import adminAuditLogRoutes from "./adminAuditLog.routes.js";
+import healthRoutes from "./healthRoutes.js";
 
 const router = Router();
 
@@ -66,5 +68,16 @@ router.use("/admin/complaints", adminComplaintRoutes);
 // single-role-based-endpoint shape as every other "/admin/*" mount
 // above, see routes/dashboard.routes.js for the full rationale.
 router.use("/admin", dashboardRoutes);
+
+// PHASE 10C-2 — audit log read API (list + detail). Mounted at
+// "/admin/audit-logs" (same "/admin/*" convention as every other
+// admin-only route module above).
+router.use("/admin/audit-logs", adminAuditLogRoutes);
+
+// PHASE 10D-1 — canonical, versioned liveness/readiness checks at
+// /api/v1/health and /api/v1/health/ready. The unversioned GET /health
+// in server.js is kept as-is for backwards compatibility; this is the
+// one orchestrators/monitors should be pointed at going forward.
+router.use("/health", healthRoutes);
 
 export default router;

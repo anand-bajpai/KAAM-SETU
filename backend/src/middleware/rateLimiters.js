@@ -2,6 +2,28 @@ import rateLimit from "express-rate-limit";
 
 /**
  * ============================================================
+ * PHASE 13A NOTE — instance-local rate limiting
+ * ============================================================
+ * Every limiter in this file (and the global one in server.js) uses
+ * express-rate-limit's default in-memory store — counts are kept in
+ * the Node process's own memory, per-instance. That is correct and
+ * sufficient for the current single-instance deployment (see
+ * render.yaml — one Web Service, no horizontal scaling configured).
+ *
+ * If this app is ever deployed as MULTIPLE concurrent instances behind
+ * a load balancer, these limits stop being global: a client could get
+ * up to (limit × instance count) attempts by having requests land on
+ * different instances. That would need a shared store — e.g.
+ * express-rate-limit's `store` option pointed at Redis via
+ * rate-limit-redis, built on the same ioredis client this phase adds
+ * in src/config/redis.js — but per PHASE 13A spec section 16, that
+ * migration is explicitly NOT done in this phase and is left for
+ * later, once multi-instance deployment is actually happening.
+ * ============================================================
+ */
+
+/**
+ * ============================================================
  * AUTH RATE LIMITER — PHASE 10A
  * ============================================================
  *
