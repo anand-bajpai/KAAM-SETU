@@ -5,6 +5,7 @@ import User from "../models/User.js";
 import { canManageCity } from "../utils/scope.js";
 import { sendNotification } from "./notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES, ROOMS } from "../constants/socketEvents.js";
+import logger from "../utils/logger.js";
 
 /**
  * ============================================================
@@ -38,7 +39,7 @@ const SORT_OPTIONS = {
 
 function notifyWorkerOfReview(payload) {
   sendNotification(payload).catch((error) => {
-    console.error(`[Notification] failed to send ${SOCKET_EVENTS.REVIEW_RECEIVED}:`, error.message);
+    logger.error("Notification delivery failed", { event: SOCKET_EVENTS.REVIEW_RECEIVED, error: error.message });
   });
 }
 

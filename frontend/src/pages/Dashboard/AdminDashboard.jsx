@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import DashboardShell from "./DashboardShell";
+import OperationalDashboardPanel from "../../components/dashboard/OperationalDashboardPanel";
 import WorkerManagementPanel from "../../components/dashboard/WorkerManagementPanel";
 import BookingManagementPanel from "../../components/dashboard/BookingManagementPanel";
 import SettlementPanel from "../../components/dashboard/SettlementPanel";
@@ -15,7 +16,14 @@ function AdminDashboard() {
 
   return (
     <DashboardShell title="Admin dashboard">
-      <div className="mb-8 grid gap-4 sm:grid-cols-2">
+      {/* PHASE 9D — operational dashboard + analytics */}
+      <h2 className="mb-3 text-lg font-semibold text-slate-900">Operational overview</h2>
+      <p className="mb-4 text-sm text-slate-500">
+        Restricted to your managed cities. Requires the view_dashboard permission.
+      </p>
+      <OperationalDashboardPanel />
+
+      <div className="mb-8 mt-12 grid gap-4 sm:grid-cols-2">
         <div className="rounded-lg border border-slate-200 p-4">
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
             Managed cities

@@ -62,6 +62,27 @@ export const ADMIN_PERMISSIONS = [
   // an admin can be trusted to VIEW financial numbers without also being
   // trusted to move money-owed state or touch payments directly.
   "view_financial_reports",
+  // PHASE 9D — operational dashboard + analytics (KPIs, booking/worker/
+  // complaint/payment analytics). Kept as its own permission for the
+  // same reason "view_financial_reports" is separate from
+  // "manage_settlements"/"manage_payments": viewing operational
+  // numbers (booking counts, complaint counts, worker counts, etc.)
+  // should not require every other manage_* permission an admin might
+  // not have been granted yet. This dashboard is read-only (spec
+  // section 19/37) — it never mutates anything — so a single
+  // read-scoped permission is enough; it does NOT imply
+  // view_financial_reports (the dashboard's payment/commission figures
+  // are summarized totals only, not the detailed reports that
+  // permission unlocks).
+  "view_dashboard",
+  // PHASE 10C-2 — audit log read access (list + detail). Its own
+  // permission for the same reason "view_dashboard"/
+  // "view_financial_reports" are separate from every manage_*
+  // permission: viewing the audit trail is read-only and sensitive in
+  // a different way (it can reveal OTHER admins' actions, not just
+  // operational numbers), so it should never be implied by an
+  // unrelated manage_* grant.
+  "view_audit_logs",
 ];
 
 // ============================================================
@@ -364,7 +385,10 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
-      index: true,
+      // NOTE: no `index: true` here — the unique index is declared
+      // explicitly via `userSchema.index({ email: 1 }, { unique: true })`
+      // below. Declaring both caused a duplicate-index warning at
+      // startup (PHASE 10E-4).
 
       match: [
         /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
@@ -423,7 +447,8 @@ const userSchema = new mongoose.Schema(
         message: "Invalid user role",
       },
       default: "user",
-      index: true,
+      // NOTE: no `index: true` here — see `userSchema.index({ role: 1 })`
+      // below (PHASE 10E-4: removed duplicate-index warning).
     },
 
     // ========================================================
@@ -449,7 +474,8 @@ const userSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       default: null,
-      index: true,
+      // NOTE: no `index: true` here — see
+      // `userSchema.index({ createdBy: 1 })` below (PHASE 10E-4).
     },
 
     // ========================================================
@@ -465,7 +491,8 @@ const userSchema = new mongoose.Schema(
     isActive: {
       type: Boolean,
       default: true,
-      index: true,
+      // NOTE: no `index: true` here — see
+      // `userSchema.index({ isActive: 1 })` below (PHASE 10E-4).
     },
 
     // ========================================================
@@ -476,10 +503,83 @@ const userSchema = new mongoose.Schema(
      * General account verification.
      *
      * This is separate from worker verificationStatus.
+     *
+     * PHASE 10B: this IS the "emailVerified" flag. Reused rather than
+     * adding a second, parallel `emailVerified` boolean — this field
+     * already meant exactly that (see comment above) and nothing in
+     * the codebase used it for anything else, so introducing a
+     * duplicate would just create two sources of truth for the same
+     * fact. Flipped to `true` by POST /auth/verify-email.
      */
     isVerified: {
       type: Boolean,
       default: false,
+    },
+
+    // ========================================================
+    // EMAIL VERIFICATION OTP — PHASE 10B
+    // ========================================================
+    //
+    // A 6-digit OTP is emailed on registration (and on
+    // POST /auth/resend-verification). Only the SHA-256 hash of the
+    // OTP is ever stored — see src/utils/tokens.js. Shared with
+    // password-reset in *shape* only; `otpPurpose` keeps the two
+    // uses from ever being cross-redeemed (an email-verification OTP
+    // cannot be replayed against a password-reset check, and vice
+    // versa, even if somehow both were outstanding at once).
+    // ========================================================
+
+    otpHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    otpExpires: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+
+    otpPurpose: {
+      type: String,
+      enum: ["email_verification", "password_reset"],
+      default: null,
+      select: false,
+    },
+
+    /**
+     * Failed verification attempts against the CURRENT otpHash.
+     * Reset to 0 every time a fresh OTP is generated. Once this hits
+     * OTP_MAX_ATTEMPTS (see auth.controller.js) the OTP is invalidated
+     * outright, forcing a resend rather than allowing unlimited guesses.
+     */
+    otpAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+
+    // ========================================================
+    // PASSWORD RESET TOKEN — PHASE 10B
+    // ========================================================
+    //
+    // A cryptographically random token (crypto.randomBytes) is sent
+    // ONLY in the reset-password email link. Only its SHA-256 hash is
+    // ever persisted, mirroring the OTP fields above — see
+    // src/utils/tokens.js.
+    // ========================================================
+
+    passwordResetTokenHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    passwordResetExpires: {
+      type: Date,
+      default: null,
+      select: false,
     },
 
     // ========================================================
@@ -659,7 +759,9 @@ userSchema.set("toJSON", {
 // INDEXES
 // ============================================================
 
-userSchema.index({ email: 1 }, { unique: true });
+// email's unique index is already created by `unique: true` on the
+// field above — no separate `userSchema.index({ email: 1 })` needed
+// (removing it fixed a duplicate-index warning at startup, PHASE 10E-4).
 userSchema.index({ role: 1 });
 userSchema.index({ isActive: 1 });
 userSchema.index({ createdBy: 1 });

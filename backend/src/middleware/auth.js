@@ -1,5 +1,7 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { logAuditAction } from "../utils/auditLogger.js";
+import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "../constants/auditActions.js";
 
 /**
  * Verifies the JWT sent in `Authorization: Bearer <token>` and attaches
@@ -46,6 +48,17 @@ export function authorize(...allowedRoles) {
       return next();
     }
 
+    // PHASE 10C-1 — a role-mismatch 403 is a meaningful, authenticated
+    // authorization failure (spec section 26), not the ordinary
+    // "logged out"/"expired token" 401 handled in protect() above.
+    // Fire-and-forget — see logAuditAction's own docstring.
+    logAuditAction(req, {
+      action: AUDIT_ACTIONS.UNAUTHORIZED_ACCESS_ATTEMPT,
+      resourceType: AUDIT_RESOURCE_TYPES.SYSTEM,
+      description: `Role '${req.user.role}' attempted to access a route requiring one of: ${allowedRoles.join(", ")}`,
+      metadata: { endpoint: req.originalUrl, method: req.method, requiredRoles: allowedRoles },
+    });
+
     return res.status(403).json({
       success: false,
       message: `Role '${req.user.role}' is not permitted to access this resource`,
@@ -68,6 +81,16 @@ export function requirePermission(permission) {
     }
 
     if (!req.user.hasPermission(permission)) {
+      // PHASE 10C-1 — same rationale as the authorize() guard above:
+      // an authenticated admin missing a specific permission is a
+      // meaningful security event worth recording, not routine noise.
+      logAuditAction(req, {
+        action: AUDIT_ACTIONS.UNAUTHORIZED_ACCESS_ATTEMPT,
+        resourceType: AUDIT_RESOURCE_TYPES.SYSTEM,
+        description: `Missing required permission '${permission}'`,
+        metadata: { endpoint: req.originalUrl, method: req.method, requiredPermission: permission },
+      });
+
       return res.status(403).json({
         success: false,
         message: `Missing required permission: '${permission}'`,

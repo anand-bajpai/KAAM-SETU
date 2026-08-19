@@ -1,4 +1,6 @@
 import * as categoryService from "../services/category.service.js";
+import * as cacheService from "../services/cacheService.js";
+import { TTL, CacheKeys } from "../constants/cacheKeys.js";
 
 /**
  * Every handler below just parses the request, calls the service, and
@@ -15,6 +17,17 @@ function handleServiceError(error, next) {
 }
 
 /**
+ * PHASE 13A — see service.controller.js#invalidateServiceCaches for
+ * the full rationale; identical pattern applied to categories.
+ */
+async function invalidateCategoryCaches(categoryId) {
+  await Promise.all([
+    cacheService.deleteByPattern(CacheKeys.categoryListPattern()),
+    categoryId ? cacheService.del(CacheKeys.categoryDetail(categoryId)) : Promise.resolve(),
+  ]);
+}
+
+/**
  * GET /api/v1/categories
  * Public. Always active-only — normal users/workers never see a
  * deactivated category here (spec section 4/12).
@@ -22,7 +35,15 @@ function handleServiceError(error, next) {
 export async function listCategories(req, res, next) {
   try {
     const { search } = req.query;
+
+    const cacheKey = CacheKeys.categoryList({ search });
+    const cached = await cacheService.get(cacheKey);
+    if (cached) {
+      return res.status(200).json({ success: true, categories: cached });
+    }
+
     const categories = await categoryService.listCategories({ includeInactive: false, search });
+    await cacheService.set(cacheKey, categories, TTL.CATEGORY_LIST);
     res.status(200).json({ success: true, categories });
   } catch (error) {
     const mapped = handleServiceError(error, next);
@@ -37,7 +58,14 @@ export async function listCategories(req, res, next) {
  */
 export async function getCategoryById(req, res, next) {
   try {
+    const cacheKey = CacheKeys.categoryDetail(req.params.id);
+    const cached = await cacheService.get(cacheKey);
+    if (cached) {
+      return res.status(200).json({ success: true, category: cached });
+    }
+
     const category = await categoryService.getCategoryById(req.params.id, { includeInactive: false });
+    await cacheService.set(cacheKey, category, TTL.CATEGORY_DETAIL);
     res.status(200).json({ success: true, category });
   } catch (error) {
     const mapped = handleServiceError(error, next);
@@ -94,6 +122,7 @@ export async function createCategory(req, res, next) {
       description,
       icon,
     });
+    await invalidateCategoryCaches(category?._id);
     res.status(201).json({ success: true, category });
   } catch (error) {
     const mapped = handleServiceError(error, next);
@@ -116,6 +145,7 @@ export async function updateCategory(req, res, next) {
       description,
       icon,
     });
+    await invalidateCategoryCaches(category?._id || req.params.id);
     res.status(200).json({ success: true, category });
   } catch (error) {
     const mapped = handleServiceError(error, next);
@@ -136,6 +166,7 @@ export async function setCategoryStatus(req, res, next) {
       categoryId: req.params.id,
       isActive,
     });
+    await invalidateCategoryCaches(category?._id || req.params.id);
     res.status(200).json({ success: true, category });
   } catch (error) {
     const mapped = handleServiceError(error, next);

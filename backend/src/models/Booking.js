@@ -81,5 +81,15 @@ bookingSchema.index({ user: 1, status: 1 });
 // would just be redundant with no query it uniquely serves.
 bookingSchema.index({ city: 1, status: 1, createdAt: -1 });
 
+// PHASE 9D — super_admin operational dashboard/analytics runs the same
+// status+createdAt shaped queries (status breakdown, booking trend)
+// but WITHOUT a city filter (global scope, spec section 4/5). The
+// compound index above starts with `city`, so it can't be used
+// efficiently once city is absent from the query — this narrower
+// index covers exactly that global-scope case without duplicating the
+// city-scoped one above (still used as-is for every admin/city-scoped
+// query, e.g. adminBooking.service.js).
+bookingSchema.index({ status: 1, createdAt: -1 });
+
 export const BOOKING_STATUSES = STATUSES;
 export default mongoose.model("Booking", bookingSchema);

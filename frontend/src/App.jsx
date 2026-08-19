@@ -10,6 +10,10 @@ import Login from "./pages/Auth/Login";
 import Register from "./pages/Auth/Register";
 import RegisterWorker from "./pages/Auth/RegisterWorker";
 import Unauthorized from "./pages/Auth/Unauthorized";
+import VerifyEmail from "./pages/Auth/VerifyEmail";
+import ForgotPassword from "./pages/Auth/ForgotPassword";
+import ResetPassword from "./pages/Auth/ResetPassword";
+import ChangePassword from "./pages/Auth/ChangePassword";
 
 import WorkerSearch from "./pages/Workers/WorkerSearch";
 import ServiceCatalog from "./pages/Services/ServiceCatalog";
@@ -38,6 +42,19 @@ function App() {
               <Route path="/register" element={<Register />} />
               <Route path="/register-worker" element={<RegisterWorker />} />
               <Route path="/unauthorized" element={<Unauthorized />} />
+
+              {/* PHASE 10B — email verification / password reset */}
+              <Route path="/verify-email" element={<VerifyEmail />} />
+              <Route path="/forgot-password" element={<ForgotPassword />} />
+              <Route path="/reset-password" element={<ResetPassword />} />
+              <Route
+                path="/account/change-password"
+                element={
+                  <ProtectedRoute>
+                    <ChangePassword />
+                  </ProtectedRoute>
+                }
+              />
 
               {/* PHASE 8 — public worker discovery, no login required to browse */}
               <Route path="/workers/search" element={<WorkerSearch />} />

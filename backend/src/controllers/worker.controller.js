@@ -5,6 +5,28 @@ import { sendNotification } from "../services/notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES, ROOMS } from "../constants/socketEvents.js";
 import * as workerSearchService from "../services/workerSearch.service.js";
 import * as workerMatchingService from "../services/workerMatching.service.js";
+import { logAuditAction } from "../utils/auditLogger.js";
+import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "../constants/auditActions.js";
+import logger from "../utils/logger.js";
+import * as cacheService from "../services/cacheService.js";
+import { TTL, CacheKeys } from "../constants/cacheKeys.js";
+
+/**
+ * PHASE 13A — GET /api/v1/workers/public is the only worker-discovery
+ * endpoint cached in this phase (see PHASE_13A report for why
+ * /search and /match — geo-distance sorting, many independent filter
+ * combinations — are deliberately deferred rather than force-fit into
+ * this same simple key shape). Anything that can change what this
+ * endpoint returns for ANY city/category combination (verification
+ * status, availability, city, categories) invalidates the whole
+ * "workers:public:*" namespace via deleteByPattern — a single worker's
+ * update can't be traced back to only the specific city/category keys
+ * it affects, so the same "clear the namespace" approach used for
+ * services/categories is used here too.
+ */
+async function invalidatePublicWorkerCache() {
+  await cacheService.deleteByPattern(CacheKeys.workersPublicPattern());
+}
 
 /**
  * Fire-and-forget wrapper — see the identical pattern (and rationale)
@@ -14,7 +36,7 @@ import * as workerMatchingService from "../services/workerMatching.service.js";
  */
 function notifyWorkerEvent(payload) {
   sendNotification(payload).catch((error) => {
-    console.error(`[Notification] failed to send ${payload.event}:`, error.message);
+    logger.error("Notification delivery failed", { event: payload.event, error: error.message });
   });
 }
 
@@ -167,7 +189,14 @@ export async function listPublicWorkers(req, res, next) {
     if (category) filter["workerProfile.categories"] = category;
     if (city) filter["workerProfile.city"] = city;
 
+    const cacheKey = CacheKeys.workersPublic({ category, city });
+    const cached = await cacheService.get(cacheKey);
+    if (cached) {
+      return res.status(200).json({ success: true, count: cached.length, workers: cached });
+    }
+
     const workers = await User.find(filter).select("name workerProfile");
+    await cacheService.set(cacheKey, workers, TTL.WORKERS_PUBLIC);
     res.status(200).json({ success: true, count: workers.length, workers });
   } catch (error) {
     next(error);
@@ -349,6 +378,10 @@ async function setWorkerVerificationStatus(req, res, next, forcedStatus) {
     }
 
     const currentStatus = worker.workerProfile.verificationStatus;
+    // Captured BEFORE the transition below overwrites it — used only
+    // to distinguish WORKER_APPROVED from WORKER_REACTIVATED for the
+    // audit log (see notifyWorkerEvent-adjacent block further down).
+    const previousStatus = currentStatus;
 
     if (!isValidTransition(currentStatus, status)) {
       return res.status(409).json({
@@ -378,6 +411,7 @@ async function setWorkerVerificationStatus(req, res, next, forcedStatus) {
     }
 
     await worker.save();
+    await invalidatePublicWorkerCache();
 
     const messages = {
       approved: "Worker approved",
@@ -473,6 +507,7 @@ export async function updateMyAvailability(req, res, next) {
 
     worker.workerProfile.isAvailable = isAvailable;
     await worker.save();
+    await invalidatePublicWorkerCache();
 
     res.status(200).json({ success: true, message: "Availability updated", worker });
   } catch (error) {
@@ -542,6 +577,9 @@ export async function updateMyProfile(req, res, next) {
     }
 
     await worker.save();
+    // categories/city are part of the public workers cache key/filter —
+    // invalidate whenever a worker can change either (spec section 13).
+    await invalidatePublicWorkerCache();
 
     res.status(200).json({ success: true, message: "Profile updated", worker });
   } catch (error) {

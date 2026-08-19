@@ -4,28 +4,42 @@
   "description": "KaamSetu backend — Express + MongoDB API, ready for auth, bookings, workers, Cloudinary and Socket.IO.",
   "main": "server.js",
   "type": "module",
+  "engines": {
+    "node": ">=18.18.0"
+  },
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
     "seed:admin": "node src/utils/seedSuperAdmin.js",
-    "test": "node --test src/services/__tests__/*.test.js"
+     "reset:admin": "node src/utils/resetSuperAdminPassword.js",
+    "test": "node --test src/services/__tests__/*.test.js src/config/__tests__/*.test.js src/middleware/__tests__/*.test.js src/utils/__tests__/*.test.js src/controllers/__tests__/*.test.js src/sockets/__tests__/*.test.js src/constants/__tests__/*.test.js src/queues/__tests__/*.test.js src/workers/__tests__/*.test.js",
+    "test:integration": "node --test src/__integration_tests__/*.test.js",
+    "verify:socketio-multi-instance": "node scripts/verify-socketio-multi-instance.mjs",
+    "verify:authenticated-multi-instance": "node scripts/verify-authenticated-multi-instance.mjs"
   },
   "dependencies": {
+    "@socket.io/redis-adapter": "^8.3.0",
     "bcryptjs": "^2.4.3",
+    "bullmq": "^6.1.2",
     "cloudinary": "^2.5.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "express-mongo-sanitize": "^2.2.0",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
+    "hpp": "^0.2.3",
+    "ioredis": "^6.0.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.5",
     "morgan": "^1.10.0",
     "multer": "^2.0.1",
+    "nodemailer": "^6.10.1",
     "razorpay": "^2.9.8",
     "socket.io": "^4.8.1"
   },
   "devDependencies": {
-    "nodemon": "^3.1.9"
+    "nodemon": "^3.1.9",
+    "socket.io-client": "^4.8.1"
   }
 }

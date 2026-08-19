@@ -11,6 +11,7 @@ import User from "../models/User.js";
 import { canManageCity, cityScopeFilter } from "../utils/scope.js";
 import { sendNotification } from "./notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES, ROOMS } from "../constants/socketEvents.js";
+import logger from "../utils/logger.js";
 
 /**
  * ============================================================
@@ -242,7 +243,7 @@ async function notifyComplaintCreated(complaint, booking) {
   await Promise.all(
     notifications.map((p) =>
       p.catch((error) => {
-        console.error(`[Notification] failed to send ${SOCKET_EVENTS.COMPLAINT_CREATED}:`, error.message);
+        logger.error("Notification delivery failed", { event: SOCKET_EVENTS.COMPLAINT_CREATED, error: error.message });
       })
     )
   );
@@ -531,7 +532,7 @@ export async function assignComplaint(actingUser, complaintId, adminId) {
     message: `A ${complaint.category} complaint has been assigned to you.`,
     data: { complaintId: complaint._id, category: complaint.category, priority: complaint.priority },
   }).catch((error) => {
-    console.error(`[Notification] failed to send ${SOCKET_EVENTS.COMPLAINT_ASSIGNED}:`, error.message);
+    logger.error("Notification delivery failed", { event: SOCKET_EVENTS.COMPLAINT_ASSIGNED, error: error.message });
   });
 
   return complaint;
@@ -551,7 +552,7 @@ function notifyComplaintOwner(complaint, { title, message, event, type }) {
     message,
     data: { complaintId: complaint._id, status: complaint.status },
   }).catch((error) => {
-    console.error(`[Notification] failed to send ${event}:`, error.message);
+    logger.error("Notification delivery failed", { event, error: error.message });
   });
 }
 
@@ -669,7 +670,7 @@ export async function resolveComplaint(actingUser, complaintId, resolution) {
   await Promise.all(
     notifications.map((p) =>
       p.catch((error) => {
-        console.error(`[Notification] failed to send ${SOCKET_EVENTS.COMPLAINT_RESOLVED}:`, error.message);
+        logger.error("Notification delivery failed", { event: SOCKET_EVENTS.COMPLAINT_RESOLVED, error: error.message });
       })
     )
   );

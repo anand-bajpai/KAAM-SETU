@@ -5,6 +5,7 @@ import { canManageCity, cityScopeFilter } from "../utils/scope.js";
 import { findMatchingWorkers } from "../services/workerMatching.service.js";
 import { sendNotification } from "../services/notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES, ROOMS } from "../constants/socketEvents.js";
+import logger from "../utils/logger.js";
 
 /**
  * ============================================================
@@ -372,7 +373,7 @@ async function notifyAssignment({ booking, newWorker, previousWorkerId, isReassi
   await Promise.all(
     notifications.map((p) =>
       p.catch((error) => {
-        console.error("[Notification] failed to send admin-assignment notification:", error.message);
+        logger.error("Admin-assignment notification delivery failed", { error: error.message });
       })
     )
   );
@@ -411,7 +412,7 @@ export async function cancelBookingAsAdmin(actingUser, bookingId, reason) {
       message: "An admin cancelled a booking assigned to you.",
       data: { bookingId: booking._id, status: booking.status },
     }).catch((error) => {
-      console.error(`[Notification] failed to send ${SOCKET_EVENTS.BOOKING_CANCELLED}:`, error.message);
+      logger.error("Notification delivery failed", { event: SOCKET_EVENTS.BOOKING_CANCELLED, error: error.message });
     });
   }
 

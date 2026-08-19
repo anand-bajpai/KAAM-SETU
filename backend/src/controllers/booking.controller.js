@@ -5,6 +5,7 @@ import { cityScopeFilter, canManageCity } from "../utils/scope.js";
 import { sendNotification, notifyAdminsForCity } from "../services/notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES, ROOMS } from "../constants/socketEvents.js";
 import { findMatchingWorkers } from "../services/workerMatching.service.js";
+import logger from "../utils/logger.js";
 
 /**
  * Splits a Date into the separate scheduledDate / scheduledTime strings
@@ -27,7 +28,7 @@ function splitScheduledFor(scheduledFor) {
  */
 function notifyBookingEvent(payload) {
   sendNotification(payload).catch((error) => {
-    console.error(`[Notification] failed to send ${payload.event}:`, error.message);
+    logger.error("Notification delivery failed", { event: payload.event, error: error.message });
   });
 }
 
@@ -244,7 +245,7 @@ export async function createBooking(req, res, next) {
       message: `A new ${category} booking was created in ${city}`,
       data: { bookingId: booking._id, category: booking.category, city: booking.city },
     }).catch((error) => {
-      console.error(`[Notification] failed to notify admins of ${SOCKET_EVENTS.BOOKING_NEW}:`, error.message);
+      logger.error("Admin notification delivery failed", { event: SOCKET_EVENTS.BOOKING_NEW, error: error.message });
     });
 
     res.status(201).json({ success: true, booking });

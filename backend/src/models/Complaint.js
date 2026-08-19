@@ -116,6 +116,14 @@ complaintSchema.index({ city: 1, status: 1, priority: 1, createdAt: -1 });
 // "My assigned queue" for a given admin.
 complaintSchema.index({ assignedTo: 1, status: 1, createdAt: -1 });
 
+// PHASE 9D — super_admin complaint analytics (spec section 16) runs the
+// same status+priority breakdown GLOBALLY, i.e. without the `city`
+// equality the compound index above requires as its prefix to be
+// useful. This narrower index covers that global-scope case; the
+// city-scoped index above is untouched and still serves every
+// admin-scoped complaint query exactly as before.
+complaintSchema.index({ status: 1, priority: 1, createdAt: -1 });
+
 export const COMPLAINT_CATEGORIES = CATEGORIES;
 export const COMPLAINT_PRIORITIES = PRIORITIES;
 export const COMPLAINT_STATUSES = STATUSES;

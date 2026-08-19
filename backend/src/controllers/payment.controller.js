@@ -8,6 +8,9 @@ import { getRazorpayClient, isRazorpayConfigured } from "../config/razorpay.js";
 import { verifyCheckoutSignature, verifyWebhookSignature } from "../utils/razorpaySignature.js";
 import { withTransaction } from "../utils/withTransaction.js";
 import { calculateAndApplyCommission } from "../services/commission.service.js";
+import { logAuditAction } from "../utils/auditLogger.js";
+import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "../constants/auditActions.js";
+import logger from "../utils/logger.js";
 
 /**
  * ============================================================
@@ -33,7 +36,7 @@ import { calculateAndApplyCommission } from "../services/commission.service.js";
 // since the payment state has already been durably committed by then.
 function notifyPaymentEvent(payload) {
   sendNotification(payload).catch((error) => {
-    console.error(`[Notification] failed to send ${payload.event}:`, error.message);
+    logger.error("Notification delivery failed", { event: payload.event, error: error.message });
   });
 }
 
@@ -177,6 +180,14 @@ export async function createPayment(req, res, next) {
       booking.totalAmount = amount;
       await booking.save();
 
+      logAuditAction(req, {
+        action: AUDIT_ACTIONS.PAYMENT_CREATED,
+        resourceType: AUDIT_RESOURCE_TYPES.PAYMENT,
+        resourceId: payment._id,
+        description: "Cash payment record created for a completed booking",
+        metadata: { bookingId: booking._id, paymentMethod: "cash", amount },
+      });
+
       return res.status(201).json({
         success: true,
         payment,
@@ -216,7 +227,12 @@ export async function createPayment(req, res, next) {
       payment.paymentStatus = "failed";
       payment.statusReason = "Failed to create gateway order";
       await payment.save();
-      console.error("[Payment] Razorpay order creation failed:", gatewayError.message);
+      logger.error("Razorpay order creation failed", {
+        requestId: req.requestId,
+        service: "razorpay",
+        operation: "orders.create",
+        error: gatewayError.message,
+      });
       return res.status(502).json({ success: false, message: "Could not start the online payment. Please try again." });
     }
 
@@ -230,6 +246,14 @@ export async function createPayment(req, res, next) {
     booking.paymentId = payment._id;
     booking.totalAmount = amount;
     await booking.save();
+
+    logAuditAction(req, {
+      action: AUDIT_ACTIONS.PAYMENT_CREATED,
+      resourceType: AUDIT_RESOURCE_TYPES.PAYMENT,
+      resourceId: payment._id,
+      description: "Online payment record created and gateway order opened",
+      metadata: { bookingId: booking._id, paymentMethod: "online", amount, gatewayOrderId: order.id },
+    });
 
     res.status(201).json({
       success: true,
@@ -311,6 +335,14 @@ export async function verifyPayment(req, res, next) {
 
       await Booking.findByIdAndUpdate(payment.booking, { paymentStatus: "failed" });
 
+      logAuditAction(req, {
+        action: AUDIT_ACTIONS.PAYMENT_FAILED,
+        resourceType: AUDIT_RESOURCE_TYPES.PAYMENT,
+        resourceId: payment._id,
+        description: "Online payment signature verification failed",
+        metadata: { bookingId: payment.booking, reason: "signature_verification_failed" },
+      });
+
       notifyPaymentEvent({
         recipientId: payment.user,
         room: ROOMS.user(payment.user.toString()),
@@ -344,6 +376,14 @@ export async function verifyPayment(req, res, next) {
       );
     });
 
+    logAuditAction(req, {
+      action: AUDIT_ACTIONS.PAYMENT_VERIFIED,
+      resourceType: AUDIT_RESOURCE_TYPES.PAYMENT,
+      resourceId: payment._id,
+      description: "Online payment verified via Razorpay checkout signature",
+      metadata: { bookingId: payment.booking, amount: payment.amount },
+    });
+
     notifyPaymentEvent({
       recipientId: payment.user,
       room: ROOMS.user(payment.user.toString()),
@@ -357,7 +397,10 @@ export async function verifyPayment(req, res, next) {
     res.status(200).json({ success: true, payment });
   } catch (error) {
     if (error?.name === "CommissionError") {
-      console.error(`[Commission] verifyPayment: ${error.message}`);
+      logger.error("Commission calculation failed during payment verification", {
+        requestId: req.requestId,
+        error: error.message,
+      });
     }
     next(error);
   }
@@ -384,7 +427,7 @@ export async function razorpayWebhook(req, res) {
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
 
     if (!secret) {
-      console.error("[Webhook] RAZORPAY_WEBHOOK_SECRET is not configured");
+      logger.error("Razorpay webhook secret is not configured", { requestId: req.requestId, service: "razorpay" });
       return res.status(503).json({ success: false, message: "Webhook not configured" });
     }
 
@@ -439,6 +482,19 @@ export async function razorpayWebhook(req, res) {
         );
       });
 
+      // Webhook requests are unauthenticated (no req.user) by design —
+      // logAuditAction(req, ...) still captures the caller's IP while
+      // correctly recording actor=null/actorRole="system" (see
+      // utils/auditLogger.js's own note on preferring this over
+      // logSystemAction whenever a `req` is available).
+      logAuditAction(req, {
+        action: AUDIT_ACTIONS.PAYMENT_VERIFIED,
+        resourceType: AUDIT_RESOURCE_TYPES.PAYMENT,
+        resourceId: payment._id,
+        description: "Online payment verified via Razorpay webhook (payment.captured)",
+        metadata: { bookingId: payment.booking, amount: payment.amount },
+      });
+
       notifyPaymentEvent({
         recipientId: payment.user,
         room: ROOMS.user(payment.user.toString()),
@@ -455,6 +511,14 @@ export async function razorpayWebhook(req, res) {
 
       await Booking.findByIdAndUpdate(payment.booking, { paymentStatus: "failed" });
 
+      logAuditAction(req, {
+        action: AUDIT_ACTIONS.PAYMENT_FAILED,
+        resourceType: AUDIT_RESOURCE_TYPES.PAYMENT,
+        resourceId: payment._id,
+        description: "Razorpay webhook reported payment.failed",
+        metadata: { bookingId: payment.booking },
+      });
+
       notifyPaymentEvent({
         recipientId: payment.user,
         room: ROOMS.user(payment.user.toString()),
@@ -468,7 +532,12 @@ export async function razorpayWebhook(req, res) {
 
     res.status(200).json({ success: true });
   } catch (error) {
-    console.error("[Webhook] processing error:", error.message);
+    logger.error("Razorpay webhook processing error", {
+      requestId: req.requestId,
+      service: "razorpay",
+      operation: "webhook",
+      error: error.message,
+    });
     // Still ack 200 for signature-verified-but-processing-failed cases is
     // debatable; safer to 500 so Razorpay retries a transient failure.
     res.status(500).json({ success: false, message: "Webhook processing failed" });
@@ -555,6 +624,14 @@ export async function markCashCollected(req, res, next) {
       );
     });
 
+    logAuditAction(req, {
+      action: AUDIT_ACTIONS.CASH_PAYMENT_CONFIRMED,
+      resourceType: AUDIT_RESOURCE_TYPES.PAYMENT,
+      resourceId: payment._id,
+      description: "Worker confirmed cash payment collected",
+      metadata: { bookingId: booking._id, amount: payment.amount },
+    });
+
     notifyPaymentEvent({
       recipientId: payment.user,
       room: ROOMS.user(payment.user.toString()),
@@ -568,7 +645,10 @@ export async function markCashCollected(req, res, next) {
     res.status(200).json({ success: true, payment });
   } catch (error) {
     if (error?.name === "CommissionError") {
-      console.error(`[Commission] markCashCollected: ${error.message}`);
+      logger.error("Commission calculation failed during cash-collected confirmation", {
+        requestId: req.requestId,
+        error: error.message,
+      });
     }
     next(error);
   }

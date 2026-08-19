@@ -2,6 +2,12 @@ import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import { notifyAdminsForCity } from "../services/notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES } from "../constants/socketEvents.js";
+import { queueEmail } from "../services/queueService.js";
+import { EMAIL_JOB_TYPES } from "../constants/emailJobs.js";
+import { generateOtp, generateRawToken, hashSecret, safeCompareHash, minutesFromNow } from "../utils/tokens.js";
+import { logAuditAction } from "../utils/auditLogger.js";
+import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "../constants/auditActions.js";
+import logger from "../utils/logger.js";
 
 /**
  * ============================================================
@@ -43,6 +49,22 @@ import { SOCKET_EVENTS, NOTIFICATION_TYPES } from "../constants/socketEvents.js"
 
 const JWT_EXPIRES_IN =
   process.env.JWT_EXPIRES_IN || "7d";
+
+// ============================================================
+// PHASE 10B — EMAIL VERIFICATION / PASSWORD RESET CONFIG
+// ============================================================
+
+const OTP_EXPIRES_MINUTES = Number(process.env.OTP_EXPIRES_MINUTES) || 10; // spec section 8: 5–10 min
+const OTP_MAX_ATTEMPTS = Number(process.env.OTP_MAX_ATTEMPTS) || 5; // spec section 9
+const PASSWORD_RESET_EXPIRES_MINUTES = Number(process.env.PASSWORD_RESET_EXPIRES_MINUTES) || 30; // spec section 11: 15–30 min
+const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
+
+// Generic, non-enumerating responses (spec section 24: forgot-password
+// and resend-verification must never reveal whether an email exists).
+const GENERIC_VERIFICATION_SENT_MESSAGE =
+  "If an account exists with this email, a verification code has been sent.";
+const GENERIC_RESET_SENT_MESSAGE =
+  "If an account exists with this email, a password reset link has been sent.";
 
 /**
  * Generate JWT token.
@@ -95,7 +117,8 @@ const sendAuthResponse = (
   res,
   statusCode,
   user,
-  message
+  message,
+  extra = {}
 ) => {
   const token = generateToken(user);
 
@@ -104,6 +127,7 @@ const sendAuthResponse = (
     message,
     token,
     user: getSafeUser(user),
+    ...extra,
   });
 };
 
@@ -122,6 +146,47 @@ const normalizeEmail = (email) => {
 const findExistingUser = async (email) => {
   return User.findOne({
     email: normalizeEmail(email),
+  });
+};
+
+// ============================================================
+// ISSUE EMAIL VERIFICATION OTP — PHASE 10B
+// ============================================================
+//
+// Shared by register(), registerWorker(), and resendVerification().
+// Generates a fresh OTP, stores ONLY its hash (never the raw code),
+// resets the attempt counter, and queues the email carrying the raw
+// OTP.
+//
+// PHASE 13B-1: the email now goes through queueService.queueEmail()
+// instead of calling email.service.js directly — the HTTP request
+// (registration/resend) no longer waits on SMTP at all, whether or
+// not a background queue is available (see queueService.js's own doc
+// comment for the inline-fallback behavior when Redis isn't
+// configured). queueEmail() never throws, so — same guarantee as the
+// try/catch this replaced — a slow/broken mail provider can never
+// turn into a 500 that blocks registration.
+// ============================================================
+
+const issueEmailVerificationOtp = async (user) => {
+  const rawOtp = generateOtp(6);
+
+  user.otpHash = hashSecret(rawOtp);
+  user.otpExpires = minutesFromNow(OTP_EXPIRES_MINUTES);
+  user.otpPurpose = "email_verification";
+  user.otpAttempts = 0;
+
+  await user.save({ validateBeforeSave: false });
+
+  await queueEmail(EMAIL_JOB_TYPES.VERIFICATION_OTP, {
+    userId: user._id,
+    otp: rawOtp,
+    expiresMinutes: OTP_EXPIRES_MINUTES,
+    // One-way hash already computed above — reused only so
+    // queueService can build a deterministic job id and dedupe an
+    // accidental double-enqueue of this exact OTP. Never the raw
+    // secret itself.
+    secretHash: user.otpHash,
   });
 };
 
@@ -207,6 +272,18 @@ export const register = async (req, res, next) => {
     });
 
     // --------------------------------------------------------
+    // PHASE 10B — issue email verification OTP
+    // --------------------------------------------------------
+    //
+    // Fire-and-forget the SEND (see issueEmailVerificationOtp), but
+    // always await the DB write itself so the OTP is guaranteed to
+    // exist before we respond — a slow/unreachable SMTP server must
+    // never delay or fail the registration response.
+    // --------------------------------------------------------
+
+    await issueEmailVerificationOtp(user);
+
+    // --------------------------------------------------------
     // Response
     // --------------------------------------------------------
 
@@ -214,7 +291,7 @@ export const register = async (req, res, next) => {
       res,
       201,
       user,
-      "User registration successful"
+      "User registration successful. Please check your email for a verification code."
     );
   } catch (error) {
     return next(error);
@@ -387,8 +464,25 @@ export const registerWorker = async (
         status: user.workerProfile.verificationStatus,
       },
     }).catch((error) => {
-      console.error(`[Notification] failed to send ${SOCKET_EVENTS.WORKER_VERIFICATION_REQUIRED}:`, error.message);
+      logger.error("Notification delivery failed", {
+        event: SOCKET_EVENTS.WORKER_VERIFICATION_REQUIRED,
+        error: error.message,
+      });
     });
+
+    // --------------------------------------------------------
+    // PHASE 10B — issue email verification OTP
+    // --------------------------------------------------------
+    //
+    // IMPORTANT (spec section 5/19): this is EMAIL verification only.
+    // It is completely independent of workerProfile.verificationStatus
+    // ("pending" above), which only an admin/super_admin can change.
+    // A worker can be emailVerified=true (isVerified) while their
+    // professional verificationStatus is still "pending" — that is
+    // the expected, valid state, not a bug.
+    // --------------------------------------------------------
+
+    await issueEmailVerificationOtp(user);
 
     // --------------------------------------------------------
     // Response
@@ -398,12 +492,35 @@ export const registerWorker = async (
       res,
       201,
       user,
-      "Worker registration successful. Your profile is pending admin verification."
+      "Worker registration successful. Please check your email for a verification code. Your profile is pending admin verification."
     );
   } catch (error) {
     return next(error);
   }
 };
+
+// ============================================================
+// PHASE 10C-1 — LOGIN AUDIT HELPER
+// ============================================================
+//
+// Fire-and-forget, same convention as every notifyXEvent() wrapper
+// elsewhere in this codebase (see logAuditAction's own docstring for
+// why this is safe to not await). `user` may be null (unknown email —
+// there is no actor to attribute the attempt to, so it is logged as
+// a "system" action instead of inventing a fake user id, per audit
+// spec section 6). Never logs the submitted password.
+// ============================================================
+
+function auditLoginAttempt(req, { user, success, reason, normalizedEmail }) {
+  logAuditAction(req, {
+    action: success ? AUDIT_ACTIONS.LOGIN_SUCCESS : AUDIT_ACTIONS.LOGIN_FAILED,
+    resourceType: AUDIT_RESOURCE_TYPES.AUTH,
+    resourceId: user?._id || null,
+    description: success ? "User logged in successfully" : `Login attempt failed: ${reason}`,
+    metadata: { email: normalizedEmail, reason: success ? undefined : reason },
+    actor: user || null,
+  });
+}
 
 // ============================================================
 // LOGIN
@@ -467,6 +584,8 @@ export const login = async (
     // --------------------------------------------------------
 
     if (!user) {
+      auditLoginAttempt(req, { user: null, success: false, reason: "no_account_for_email", normalizedEmail });
+
       return res.status(401).json({
         success: false,
         message:
@@ -479,6 +598,8 @@ export const login = async (
     // --------------------------------------------------------
 
     if (!user.isActive) {
+      auditLoginAttempt(req, { user, success: false, reason: "account_deactivated", normalizedEmail });
+
       return res.status(403).json({
         success: false,
         message:
@@ -494,6 +615,8 @@ export const login = async (
       await user.comparePassword(password);
 
     if (!passwordMatch) {
+      auditLoginAttempt(req, { user, success: false, reason: "invalid_password", normalizedEmail });
+
       return res.status(401).json({
         success: false,
         message:
@@ -513,8 +636,25 @@ export const login = async (
      */
     await user.save();
 
+    auditLoginAttempt(req, { user, success: true, normalizedEmail });
+
     // --------------------------------------------------------
-    // Worker-specific login information
+    // PHASE 10B — email verification status
+    // --------------------------------------------------------
+    //
+    // Deliberately NOT blocking login here. Spec section 18: "Do NOT
+    // break existing application behavior without checking current
+    // frontend expectations" — the existing frontend (AuthContext /
+    // Login.jsx) logs the user straight into their dashboard on any
+    // 200 from this endpoint, with no unverified-user UI path today.
+    // Making verification mandatory at this layer would silently lock
+    // out every account created before Phase 10B (isVerified defaults
+    // to false) with no way back in through the UI. Instead, the
+    // verification state rides along on every response via
+    // getSafeUser() (isVerified is a plain, non-select:false field) so
+    // the frontend can show a "please verify your email" banner and
+    // call resend-verification, without breaking anyone's ability to
+    // log in today.
     // --------------------------------------------------------
 
     let message = "Login successful";
@@ -567,7 +707,10 @@ export const login = async (
       res,
       200,
       user,
-      message
+      message,
+      // PHASE 10B — lets the frontend show a "verify your email"
+      // nudge without changing the shape of `user` or blocking login.
+      { emailVerified: user.isVerified }
     );
   } catch (error) {
     return next(error);
@@ -946,6 +1089,31 @@ export const createStaff = async (
     );
 
     // --------------------------------------------------------
+    // PHASE 10C-1 — audit the staff account creation. Metadata is
+    // deliberately limited to safe, non-sensitive fields — never the
+    // password (see userData above, which is never logged as-is).
+    // --------------------------------------------------------
+
+    const STAFF_CREATION_ACTIONS = {
+      admin: AUDIT_ACTIONS.ADMIN_CREATED,
+      worker: AUDIT_ACTIONS.WORKER_CREATED,
+      user: AUDIT_ACTIONS.USER_CREATED,
+    };
+
+    logAuditAction(req, {
+      action: STAFF_CREATION_ACTIONS[role],
+      resourceType: AUDIT_RESOURCE_TYPES.USER,
+      resourceId: user._id,
+      description: `${role} account created by ${req.user.role}`,
+      metadata:
+        role === "admin"
+          ? { role, managedCities: userData.adminProfile.managedCities, permissions: userData.adminProfile.permissions }
+          : role === "worker"
+          ? { role, city: userData.workerProfile.city, categories: userData.workerProfile.categories }
+          : { role },
+    });
+
+    // --------------------------------------------------------
     // Response
     // --------------------------------------------------------
 
@@ -954,6 +1122,417 @@ export const createStaff = async (
       message:
         `${role} account created successfully`,
       user: getSafeUser(user),
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// ============================================================
+// VERIFY EMAIL — PHASE 10B
+// ============================================================
+//
+// POST /api/v1/auth/verify-email
+//
+// Request:
+//   { "email": "...", "otp": "123456" }
+//
+// Checks (in order): user exists, OTP not locked out, hash present,
+// not expired, hash matches, purpose is "email_verification". On
+// success: isVerified = true, and every OTP field is cleared so the
+// code is single-use.
+// ============================================================
+
+export const verifyEmail = async (req, res, next) => {
+  try {
+    const { email, otp } = req.body;
+
+    if (!email || !otp) {
+      return res.status(400).json({
+        success: false,
+        message: "Email and OTP are required",
+      });
+    }
+
+    const normalizedEmail = normalizeEmail(email);
+
+    // select:false fields must be explicitly requested.
+    const user = await User.findOne({ email: normalizedEmail }).select(
+      "+otpHash +otpExpires +otpPurpose +otpAttempts"
+    );
+
+    // Generic error for every failure mode below (spec section 24 —
+    // do not reveal whether the account exists or why verification
+    // failed at a granular level).
+    const invalidResponse = () =>
+      res.status(400).json({
+        success: false,
+        message: "Invalid or expired verification code.",
+      });
+
+    if (!user) {
+      return invalidResponse();
+    }
+
+    if (user.isVerified) {
+      return res.status(200).json({
+        success: true,
+        message: "Email already verified",
+      });
+    }
+
+    if (!user.otpHash || user.otpPurpose !== "email_verification") {
+      return invalidResponse();
+    }
+
+    // --------------------------------------------------------
+    // Brute-force protection (spec section 9)
+    // --------------------------------------------------------
+
+    if (user.otpAttempts >= OTP_MAX_ATTEMPTS) {
+      user.otpHash = null;
+      user.otpExpires = null;
+      user.otpPurpose = null;
+      user.otpAttempts = 0;
+      await user.save({ validateBeforeSave: false });
+      return invalidResponse();
+    }
+
+    if (!user.otpExpires || user.otpExpires.getTime() < Date.now()) {
+      return invalidResponse();
+    }
+
+    const isMatch = safeCompareHash(String(otp).trim(), user.otpHash);
+
+    if (!isMatch) {
+      user.otpAttempts += 1;
+      await user.save({ validateBeforeSave: false });
+      return invalidResponse();
+    }
+
+    // --------------------------------------------------------
+    // Success — mark verified, clear OTP (single-use)
+    // --------------------------------------------------------
+
+    user.isVerified = true;
+    user.otpHash = null;
+    user.otpExpires = null;
+    user.otpPurpose = null;
+    user.otpAttempts = 0;
+    await user.save({ validateBeforeSave: false });
+
+    // PHASE 10C-1 — req.user does not exist on this public endpoint;
+    // the just-verified `user` is passed as an explicit actor.
+    logAuditAction(req, {
+      action: AUDIT_ACTIONS.EMAIL_VERIFIED,
+      resourceType: AUDIT_RESOURCE_TYPES.USER,
+      resourceId: user._id,
+      description: "Email verified via OTP",
+      metadata: { verificationMethod: "otp" },
+      actor: user,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Email verified successfully",
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// ============================================================
+// RESEND VERIFICATION — PHASE 10B
+// ============================================================
+//
+// POST /api/v1/auth/resend-verification
+//
+// Request:
+//   { "email": "..." }
+//
+// Always returns the same generic response, whether or not the
+// account exists or is already verified (spec section 7/24). Rate
+// limited at the route level (otpRequestLimiter — spec section 10).
+// ============================================================
+
+export const resendVerification = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: "Email is required",
+      });
+    }
+
+    const normalizedEmail = normalizeEmail(email);
+    const user = await findExistingUser(normalizedEmail);
+
+    // Do not reveal whether the account exists or is already
+    // verified — same response either way.
+    if (user && !user.isVerified) {
+      // Previous OTP is implicitly invalidated: issueEmailVerificationOtp
+      // overwrites otpHash/otpExpires/otpAttempts with a fresh set.
+      await issueEmailVerificationOtp(user);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: GENERIC_VERIFICATION_SENT_MESSAGE,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// ============================================================
+// FORGOT PASSWORD — PHASE 10B
+// ============================================================
+//
+// POST /api/v1/auth/forgot-password
+//
+// Request:
+//   { "email": "..." }
+//
+// Always returns the same generic response (spec section 24). Rate
+// limited at the route level (otpRequestLimiter).
+// ============================================================
+
+export const forgotPassword = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: "Email is required",
+      });
+    }
+
+    const normalizedEmail = normalizeEmail(email);
+    const user = await findExistingUser(normalizedEmail);
+
+    if (user) {
+      const rawToken = generateRawToken(32);
+
+      user.passwordResetTokenHash = hashSecret(rawToken);
+      user.passwordResetExpires = minutesFromNow(PASSWORD_RESET_EXPIRES_MINUTES);
+      await user.save({ validateBeforeSave: false });
+
+      const resetUrl = `${FRONTEND_URL}/reset-password?token=${rawToken}`;
+
+      // PHASE 13B-1: queued instead of sent inline — see
+      // issueEmailVerificationOtp()'s comment above for the same
+      // rationale. queueEmail() never throws, so a broken mail
+      // provider still can never turn into a leaked "this account
+      // exists" signal or a blocked response.
+      await queueEmail(EMAIL_JOB_TYPES.PASSWORD_RESET, {
+        userId: user._id,
+        resetUrl,
+        expiresMinutes: PASSWORD_RESET_EXPIRES_MINUTES,
+        secretHash: user.passwordResetTokenHash,
+      });
+
+      // PHASE 10C-1 — only logged when an account actually exists;
+      // the generic response above already avoids revealing that
+      // either way (spec section 24), and there is no real actor/
+      // event to record for an email that matches no account.
+      logAuditAction(req, {
+        action: AUDIT_ACTIONS.PASSWORD_RESET_REQUESTED,
+        resourceType: AUDIT_RESOURCE_TYPES.USER,
+        resourceId: user._id,
+        description: "Password reset requested",
+        actor: user,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: GENERIC_RESET_SENT_MESSAGE,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// ============================================================
+// RESET PASSWORD — PHASE 10B
+// ============================================================
+//
+// POST /api/v1/auth/reset-password
+//
+// Request:
+//   { "token": "...", "password": "...", "confirmPassword": "..." }
+//
+// IMPORTANT: assigns `user.password = newPassword` and calls
+// `user.save()` — the model's existing pre("save") bcrypt hook does
+// the hashing. Never bcrypt manually here (would double-hash).
+// ============================================================
+
+export const resetPassword = async (req, res, next) => {
+  try {
+    const { token, password, confirmPassword } = req.body;
+
+    if (!token || !password || !confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Token, password and confirmPassword are required",
+      });
+    }
+
+    if (password.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must contain at least 8 characters",
+      });
+    }
+
+    if (password !== confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Password and confirmPassword do not match",
+      });
+    }
+
+    const tokenHash = hashSecret(token);
+
+    const user = await User.findOne({
+      passwordResetTokenHash: tokenHash,
+    }).select("+passwordResetTokenHash +passwordResetExpires +password");
+
+    const invalidResponse = () =>
+      res.status(400).json({
+        success: false,
+        message: "Invalid or expired password reset token.",
+      });
+
+    if (!user || !user.passwordResetExpires) {
+      return invalidResponse();
+    }
+
+    if (user.passwordResetExpires.getTime() < Date.now()) {
+      return invalidResponse();
+    }
+
+    // --------------------------------------------------------
+    // Set new password — model pre("save") hook hashes it.
+    // --------------------------------------------------------
+
+    user.password = password;
+
+    // Token is single-use — clear it as part of the same save.
+    user.passwordResetTokenHash = null;
+    user.passwordResetExpires = null;
+
+    await user.save();
+
+    logAuditAction(req, {
+      action: AUDIT_ACTIONS.PASSWORD_RESET,
+      resourceType: AUDIT_RESOURCE_TYPES.USER,
+      resourceId: user._id,
+      description: "Password reset via reset token",
+      actor: user,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Password has been reset successfully",
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// ============================================================
+// CHANGE PASSWORD — PHASE 10B
+// ============================================================
+//
+// POST /api/v1/auth/change-password
+//
+// Protected (requires `protect` middleware — req.user is the
+// authenticated user, so this can never change another user's
+// password).
+//
+// Request:
+//   { "currentPassword": "...", "newPassword": "...", "confirmPassword": "..." }
+// ============================================================
+
+export const changePassword = async (req, res, next) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+      });
+    }
+
+    const { currentPassword, newPassword, confirmPassword } = req.body;
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "currentPassword, newPassword and confirmPassword are required",
+      });
+    }
+
+    if (newPassword.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must contain at least 8 characters",
+      });
+    }
+
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "newPassword and confirmPassword do not match",
+      });
+    }
+
+    // req.user came from the `protect` middleware, which loads the
+    // user WITHOUT +password (select:false). Re-fetch with it here —
+    // never trust/reuse a password hash that might already be stale.
+    const user = await User.findById(req.user._id).select("+password");
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    const currentMatches = await user.comparePassword(currentPassword);
+
+    if (!currentMatches) {
+      return res.status(401).json({
+        success: false,
+        message: "Current password is incorrect",
+      });
+    }
+
+    const newIsSameAsCurrent = await user.comparePassword(newPassword);
+
+    if (newIsSameAsCurrent) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must be different from the current password",
+      });
+    }
+
+    user.password = newPassword;
+    await user.save();
+
+    logAuditAction(req, {
+      action: AUDIT_ACTIONS.PASSWORD_CHANGED,
+      resourceType: AUDIT_RESOURCE_TYPES.USER,
+      resourceId: user._id,
+      description: "Password changed by user",
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Password changed successfully",
     });
   } catch (error) {
     return next(error);
