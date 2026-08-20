@@ -473,32 +473,50 @@ export async function acceptBooking(req, res, next) {
       });
     }
 
-    booking.status = "accepted";
-    await booking.save();
+    // Atomic conditional update — the status check above is a
+    // read-then-write race if two accept requests for the same booking
+    // land at nearly the same time (e.g. a double-click, or an admin
+    // and the assigned worker racing each other). Only the request that
+    // actually flips pending -> accepted in the DB gets a non-null
+    // result back; the loser falls through to the 400 below instead of
+    // both succeeding and both firing a "booking accepted" notification.
+    const updated = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: "pending" },
+      { $set: { status: "accepted" } },
+      { new: true }
+    );
+
+    if (!updated) {
+      const current = await Booking.findById(booking._id).select("status");
+      return res.status(400).json({
+        success: false,
+        message: `Cannot accept a booking in '${current?.status || "unknown"}' state`,
+      });
+    }
 
     // Attribute to the assigned worker, even if an admin/super_admin
     // performed the accept on their behalf (authorize("worker", "admin")
     // above allows that) — the customer should see the worker's name,
     // not whichever staff account clicked accept.
     const worker =
-      req.user.role === "worker" ? req.user : await User.findById(booking.worker).select("name");
+      req.user.role === "worker" ? req.user : await User.findById(updated.worker).select("name");
 
     notifyBookingEvent({
-      recipientId: booking.user,
-      room: ROOMS.user(booking.user.toString()),
+      recipientId: updated.user,
+      room: ROOMS.user(updated.user.toString()),
       event: SOCKET_EVENTS.BOOKING_ACCEPTED,
       type: NOTIFICATION_TYPES.BOOKING_ACCEPTED,
       title: "Booking accepted",
       message: `Your booking was accepted by ${worker?.name || "your worker"}`,
       data: {
-        bookingId: booking._id,
-        workerId: booking.worker,
+        bookingId: updated._id,
+        workerId: updated.worker,
         workerName: worker?.name,
-        status: booking.status,
+        status: updated.status,
       },
     });
 
-    res.status(200).json({ success: true, booking });
+    res.status(200).json({ success: true, booking: updated });
   } catch (error) {
     next(error);
   }
@@ -517,23 +535,35 @@ export async function rejectBooking(req, res, next) {
       return res.status(400).json({ success: false, message: `Cannot reject a booking in '${booking.status}' state` });
     }
 
-    booking.status = "rejected";
-    booking.statusReason = req.body.reason;
-    await booking.save();
+    // Atomic conditional update — same race-protection rationale as
+    // acceptBooking above.
+    const updated = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: "pending" },
+      { $set: { status: "rejected", statusReason: req.body.reason } },
+      { new: true }
+    );
+
+    if (!updated) {
+      const current = await Booking.findById(booking._id).select("status");
+      return res.status(400).json({
+        success: false,
+        message: `Cannot reject a booking in '${current?.status || "unknown"}' state`,
+      });
+    }
 
     // No worker identity in this payload — the customer just needs to
     // know they'll need a different worker, not who declined them.
     notifyBookingEvent({
-      recipientId: booking.user,
-      room: ROOMS.user(booking.user.toString()),
+      recipientId: updated.user,
+      room: ROOMS.user(updated.user.toString()),
       event: SOCKET_EVENTS.BOOKING_REJECTED,
       type: NOTIFICATION_TYPES.BOOKING_REJECTED,
       title: "Booking rejected",
       message: "Your booking request was declined",
-      data: { bookingId: booking._id, status: booking.status },
+      data: { bookingId: updated._id, status: updated.status },
     });
 
-    res.status(200).json({ success: true, booking });
+    res.status(200).json({ success: true, booking: updated });
   } catch (error) {
     next(error);
   }
@@ -559,20 +589,33 @@ export async function startBooking(req, res, next) {
       });
     }
 
-    booking.status = "in_progress";
-    await booking.save();
+    // Atomic conditional update — same race-protection rationale as
+    // acceptBooking above.
+    const updated = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: "accepted" },
+      { $set: { status: "in_progress" } },
+      { new: true }
+    );
+
+    if (!updated) {
+      const current = await Booking.findById(booking._id).select("status");
+      return res.status(400).json({
+        success: false,
+        message: `Cannot start a booking in '${current?.status || "unknown"}' state`,
+      });
+    }
 
     notifyBookingEvent({
-      recipientId: booking.user,
-      room: ROOMS.user(booking.user.toString()),
+      recipientId: updated.user,
+      room: ROOMS.user(updated.user.toString()),
       event: SOCKET_EVENTS.BOOKING_STARTED,
       type: NOTIFICATION_TYPES.BOOKING_STARTED,
       title: "Job started",
       message: "Your worker has started the job",
-      data: { bookingId: booking._id, status: booking.status },
+      data: { bookingId: updated._id, status: updated.status },
     });
 
-    res.status(200).json({ success: true, booking });
+    res.status(200).json({ success: true, booking: updated });
   } catch (error) {
     next(error);
   }
@@ -591,24 +634,38 @@ export async function completeBooking(req, res, next) {
       return res.status(400).json({ success: false, message: `Cannot complete a booking in '${booking.status}' state` });
     }
 
-    booking.status = "completed";
-    booking.completedAt = new Date();
-    if (req.body.price !== undefined) booking.price = req.body.price;
-    await booking.save();
+    // Atomic conditional update — same race-protection rationale as
+    // acceptBooking above.
+    const setFields = { status: "completed", completedAt: new Date() };
+    if (req.body.price !== undefined) setFields.price = req.body.price;
 
-    await User.findByIdAndUpdate(booking.worker, { $inc: { "workerProfile.completedJobs": 1 } });
+    const updated = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: "in_progress" },
+      { $set: setFields },
+      { new: true }
+    );
+
+    if (!updated) {
+      const current = await Booking.findById(booking._id).select("status");
+      return res.status(400).json({
+        success: false,
+        message: `Cannot complete a booking in '${current?.status || "unknown"}' state`,
+      });
+    }
+
+    await User.findByIdAndUpdate(updated.worker, { $inc: { "workerProfile.completedJobs": 1 } });
 
     notifyBookingEvent({
-      recipientId: booking.user,
-      room: ROOMS.user(booking.user.toString()),
+      recipientId: updated.user,
+      room: ROOMS.user(updated.user.toString()),
       event: SOCKET_EVENTS.BOOKING_COMPLETED,
       type: NOTIFICATION_TYPES.BOOKING_COMPLETED,
       title: "Job completed",
       message: "Your booking has been marked as completed",
-      data: { bookingId: booking._id, status: booking.status },
+      data: { bookingId: updated._id, status: updated.status },
     });
 
-    res.status(200).json({ success: true, booking });
+    res.status(200).json({ success: true, booking: updated });
   } catch (error) {
     next(error);
   }
@@ -630,21 +687,33 @@ export async function cancelBooking(req, res, next) {
       return res.status(400).json({ success: false, message: `Cannot cancel a booking in '${booking.status}' state` });
     }
 
-    booking.status = "cancelled";
-    booking.statusReason = req.body.reason;
-    await booking.save();
+    // Atomic conditional update — same race-protection rationale as
+    // acceptBooking above.
+    const updated = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: { $in: ["pending", "accepted"] } },
+      { $set: { status: "cancelled", statusReason: req.body.reason } },
+      { new: true }
+    );
+
+    if (!updated) {
+      const current = await Booking.findById(booking._id).select("status");
+      return res.status(400).json({
+        success: false,
+        message: `Cannot cancel a booking in '${current?.status || "unknown"}' state`,
+      });
+    }
 
     notifyBookingEvent({
-      recipientId: booking.worker,
-      room: ROOMS.worker(booking.worker.toString()),
+      recipientId: updated.worker,
+      room: ROOMS.worker(updated.worker.toString()),
       event: SOCKET_EVENTS.BOOKING_CANCELLED,
       type: NOTIFICATION_TYPES.BOOKING_CANCELLED,
       title: "Booking cancelled",
       message: "A customer cancelled a booking assigned to you",
-      data: { bookingId: booking._id, status: booking.status },
+      data: { bookingId: updated._id, status: updated.status },
     });
 
-    res.status(200).json({ success: true, booking });
+    res.status(200).json({ success: true, booking: updated });
   } catch (error) {
     next(error);
   }

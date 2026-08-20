@@ -14,6 +14,8 @@ import VerifyEmail from "./pages/Auth/VerifyEmail";
 import ForgotPassword from "./pages/Auth/ForgotPassword";
 import ResetPassword from "./pages/Auth/ResetPassword";
 import ChangePassword from "./pages/Auth/ChangePassword";
+import Profile from "./pages/Account/Profile";
+import Settings from "./pages/Account/Settings";
 
 import WorkerSearch from "./pages/Workers/WorkerSearch";
 import ServiceCatalog from "./pages/Services/ServiceCatalog";
@@ -52,6 +54,22 @@ function App() {
                 element={
                   <ProtectedRoute>
                     <ChangePassword />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/account/profile"
+                element={
+                  <ProtectedRoute>
+                    <Profile />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/account/settings"
+                element={
+                  <ProtectedRoute>
+                    <Settings />
                   </ProtectedRoute>
                 }
               />

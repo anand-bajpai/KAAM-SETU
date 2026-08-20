@@ -1,17 +1,25 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import DashboardShell from "./DashboardShell";
 import BookingCreateForm from "../../components/dashboard/BookingCreateForm";
 import MyBookingsPanel from "../../components/dashboard/MyBookingsPanel";
+import RecentBookingCard from "../../components/dashboard/RecentBookingCard";
 
 function UserDashboard() {
+  const { user } = useAuth();
   // Bumping this forces MyBookingsPanel to reload right after a new
   // booking is created, without lifting the whole booking list up here.
   const [refreshKey, setRefreshKey] = useState(0);
 
   return (
     <DashboardShell title="Your dashboard">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <p className="mb-8 text-slate-600">Welcome back, {user?.name}.</p>
+
+      <h2 className="mb-3 text-lg font-semibold text-slate-900">Recent booking</h2>
+      <RecentBookingCard key={refreshKey} />
+
+      <div className="mb-4 mt-12 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Book a service</h2>
           <p className="text-sm text-slate-500">
@@ -28,7 +36,9 @@ function UserDashboard() {
       </div>
       <BookingCreateForm onCreated={() => setRefreshKey((k) => k + 1)} />
 
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900">Your bookings</h2>
+      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="bookings">
+        Your bookings
+      </h2>
       <MyBookingsPanel refreshKey={refreshKey} />
 
       {/* PHASE 9C — complaint + dispute management */}

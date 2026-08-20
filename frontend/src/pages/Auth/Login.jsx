@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth, ROLE_DASHBOARD_PATH } from "../../context/AuthContext";
+import PasswordInput from "../../components/common/PasswordInput";
 
 function Login() {
   const { login } = useAuth();
@@ -47,13 +48,11 @@ function Login() {
 
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">Password</label>
-          <input
-            type="password"
+          <PasswordInput
             name="password"
             required
             value={form.password}
             onChange={handleChange}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-slate-500"
           />
           <div className="mt-1 text-right">
             <Link to="/forgot-password" className="text-xs font-medium text-slate-600 underline">

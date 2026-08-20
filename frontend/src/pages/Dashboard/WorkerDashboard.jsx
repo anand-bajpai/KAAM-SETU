@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useSocket } from "../../context/SocketContext";
 import apiClient from "../../services/api";
@@ -95,7 +96,7 @@ function WorkerDashboard() {
   };
 
   return (
-    <DashboardShell title="Worker dashboard">
+    <DashboardShell title="Worker dashboard" description={`Welcome, ${user?.name || "there"}.`}>
       <div className={`mb-6 inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${copy.className}`}>
         {copy.label}
       </div>
@@ -154,16 +155,24 @@ function WorkerDashboard() {
         )}
       </div>
 
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900">Earnings</h2>
+      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="earnings">
+        Earnings
+      </h2>
       <WorkerEarningsSummary />
 
-      <h2 className="mb-3 mt-8 text-lg font-semibold text-slate-900">Earnings history</h2>
+      <h2 className="mb-3 mt-8 text-lg font-semibold text-slate-900" id="earnings-history">
+        Earnings history
+      </h2>
       <WorkerEarningsHistory />
 
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900">Jobs</h2>
+      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="jobs">
+        Jobs
+      </h2>
       <WorkerJobsPanel isApproved={status === "approved"} />
 
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900">Reviews</h2>
+      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="reviews">
+        Reviews
+      </h2>
       {user?._id ? <ReviewList workerId={user._id} pageSize={5} /> : null}
 
       {/* PHASE 9C — complaint + dispute management */}

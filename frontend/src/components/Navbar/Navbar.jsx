@@ -7,6 +7,8 @@ import Button from "../common/Button";
 import { APP_NAME, NAV_LINKS, LANGUAGES } from "../../constants";
 import { cn } from "../../utils/cn";
 import { useAuth, ROLE_DASHBOARD_PATH } from "../../context/AuthContext";
+import NotificationBell from "../notifications/NotificationBell";
+import ProfileMenu from "./ProfileMenu";
 
 function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -77,14 +79,10 @@ function Navbar() {
           </a>
 
           {isAuthenticated ? (
-            <>
-              <Link to={ROLE_DASHBOARD_PATH[user.role] || "/"} className="btn-ghost text-sm">
-                Dashboard
-              </Link>
-              <Button onClick={logout} variant="primary" className="!py-2.5 !px-5 text-sm">
-                Log out
-              </Button>
-            </>
+            <div className="flex items-center gap-2">
+              <NotificationBell />
+              <ProfileMenu variant="light" />
+            </div>
           ) : (
             <>
               <Link to="/login" className="btn-ghost text-sm">
@@ -138,12 +136,40 @@ function Navbar() {
 
               {isAuthenticated ? (
                 <>
+                  <div className="mt-1 flex items-center justify-between px-4 py-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-navy-800">{user.name}</p>
+                      <p className="truncate text-xs text-navy-500">{user.email}</p>
+                    </div>
+                    <NotificationBell />
+                  </div>
+                  <Link
+                    to="/account/profile"
+                    onClick={() => setIsMenuOpen(false)}
+                    className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50"
+                  >
+                    Profile
+                  </Link>
                   <Link
                     to={ROLE_DASHBOARD_PATH[user.role] || "/"}
                     onClick={() => setIsMenuOpen(false)}
                     className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50"
                   >
                     Dashboard
+                  </Link>
+                  <Link
+                    to="/account/settings"
+                    onClick={() => setIsMenuOpen(false)}
+                    className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50"
+                  >
+                    Settings
+                  </Link>
+                  <Link
+                    to="/account/change-password"
+                    onClick={() => setIsMenuOpen(false)}
+                    className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50"
+                  >
+                    Change Password
                   </Link>
                   <Button
                     onClick={() => {

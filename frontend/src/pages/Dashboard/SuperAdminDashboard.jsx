@@ -8,6 +8,7 @@ import BookingManagementPanel from "../../components/dashboard/BookingManagement
 import SettlementPanel from "../../components/dashboard/SettlementPanel";
 import FinancialDashboardPanel from "../../components/dashboard/FinancialDashboardPanel";
 import AdminServiceManagement from "../../components/dashboard/AdminServiceManagement";
+import PasswordInput from "../../components/common/PasswordInput";
 
 const ALL_PERMISSIONS = [
   "manage_users",
@@ -82,7 +83,9 @@ function SuperAdminDashboard() {
       </p>
       <OperationalDashboardPanel />
 
-      <h2 className="mb-4 mt-12 text-lg font-semibold text-slate-900">Create an admin account</h2>
+      <h2 className="mb-4 mt-12 text-lg font-semibold text-slate-900" id="create-admin">
+        Create an admin account
+      </h2>
 
       <form onSubmit={handleSubmit} className="max-w-lg space-y-4">
         <div>
@@ -110,14 +113,12 @@ function SuperAdminDashboard() {
 
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">Temporary password</label>
-          <input
-            type="password"
+          <PasswordInput
             name="password"
             required
             minLength={8}
             value={form.password}
             onChange={handleChange}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-slate-500"
           />
         </div>
 
@@ -172,7 +173,9 @@ function SuperAdminDashboard() {
         </button>
       </form>
 
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900">Worker management</h2>
+      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="workers">
+        Worker management
+      </h2>
       <p className="mb-4 text-sm text-slate-500">
         Global access — every worker across every city, regardless of admin city scope.
       </p>
@@ -199,20 +202,26 @@ function SuperAdminDashboard() {
       </div>
 
 
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900">Cash commission settlement</h2>
+      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="settlements">
+        Cash commission settlement
+      </h2>
       <p className="mb-4 text-sm text-slate-500">
         Platform-wide — every cash payment's commission across every city. Settle outstanding
         commission and review the full settlement history.
       </p>
       <SettlementPanel />
 
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900">Financial overview</h2>
+      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="financial">
+        Financial overview
+      </h2>
       <p className="mb-4 text-sm text-slate-500">
         Platform-wide financial reports across every city.
       </p>
       <FinancialDashboardPanel />
 
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900">Services & categories</h2>
+      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="services">
+        Services &amp; categories
+      </h2>
       <p className="mb-4 text-sm text-slate-500">
         Platform-wide catalog — super_admin always has full access regardless of permissions.
       </p>

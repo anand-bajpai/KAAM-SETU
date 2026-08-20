@@ -1,5 +1,6 @@
 import { useState } from "react";
 import * as authService from "../../services/authService";
+import PasswordInput from "../../components/common/PasswordInput";
 
 /**
  * PHASE 10B — password change for an already-logged-in user.
@@ -46,39 +47,33 @@ function ChangePassword() {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">Current password</label>
-          <input
-            type="password"
+          <PasswordInput
             name="currentPassword"
             required
             value={form.currentPassword}
             onChange={handleChange}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-slate-500"
           />
         </div>
 
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">New password</label>
-          <input
-            type="password"
+          <PasswordInput
             name="newPassword"
             required
             minLength={8}
             value={form.newPassword}
             onChange={handleChange}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-slate-500"
           />
         </div>
 
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">Confirm new password</label>
-          <input
-            type="password"
+          <PasswordInput
             name="confirmPassword"
             required
             minLength={8}
             value={form.confirmPassword}
             onChange={handleChange}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-slate-500"
           />
         </div>
 

@@ -1,27 +1,41 @@
 import { useAuth } from "../../context/AuthContext";
 import NotificationBell from "../../components/notifications/NotificationBell";
 import NotificationToaster from "../../components/notifications/NotificationToaster";
+import ProfileMenu from "../../components/Navbar/ProfileMenu";
+import { useHashScroll } from "../../hooks/useHashScroll";
 
-function DashboardShell({ title, children }) {
-  const { user, logout } = useAuth();
+const ROLE_LABEL = {
+  user: "Customer",
+  worker: "Worker",
+  admin: "Admin",
+  super_admin: "Super Admin",
+};
+
+/**
+ * PHASE 14E — dashboard header redesign. Logout now lives inside the
+ * profile menu (see ProfileMenu), so the old standalone logout button
+ * is gone to avoid two logout controls on screen at once.
+ */
+function DashboardShell({ title, description, children }) {
+  const { user } = useAuth();
+  useHashScroll();
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-12">
-      <div className="mb-8 flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:py-12">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">{title}</h1>
           <p className="text-sm text-slate-500">
-            Signed in as {user?.name} ({user?.role})
+            {description || (
+              <>
+                Signed in as {user?.name} ({ROLE_LABEL[user?.role] || user?.role})
+              </>
+            )}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-shrink-0 items-center gap-2">
           <NotificationBell />
-          <button
-            onClick={logout}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-          >
-            Log out
-          </button>
+          <ProfileMenu />
         </div>
       </div>
       {children}

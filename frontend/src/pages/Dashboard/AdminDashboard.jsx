@@ -59,7 +59,9 @@ function AdminDashboard() {
         </div>
       </div>
 
-      <h2 className="mb-3 text-lg font-semibold text-slate-900">Worker management</h2>
+      <h2 className="mb-3 text-lg font-semibold text-slate-900" id="workers">
+        Worker management
+      </h2>
       <p className="mb-4 text-sm text-slate-500">
         Restricted to workers inside your managed cities. Actions follow the pending → under review
         → approved/rejected → suspended workflow.
@@ -94,13 +96,17 @@ function AdminDashboard() {
       </p>
       <SettlementPanel />
 
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900">Financial overview</h2>
+      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="financial">
+        Financial overview
+      </h2>
       <p className="mb-4 text-sm text-slate-500">
         Restricted to workers/bookings inside your managed cities.
       </p>
       <FinancialDashboardPanel />
 
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900">Services & categories</h2>
+      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="services">
+        Services &amp; categories
+      </h2>
       <p className="mb-4 text-sm text-slate-500">
         Platform-wide catalog — not restricted to your managed cities. Requires the manage_categories /
         manage_services permission.
