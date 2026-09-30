@@ -1,46 +1,54 @@
-import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
+import { FiZap, FiGrid, FiArrowRight } from "react-icons/fi";
+import { FaHammer, FaPaintRoller } from "react-icons/fa";
+import { GiBrickWall } from "react-icons/gi";
+import { MdPlumbing, MdAcUnit, MdVideocam, MdChair, MdPestControl } from "react-icons/md";
 import Container from "../components/common/Container";
-import SectionHeading from "../components/common/SectionHeading";
-import { CATEGORIES } from "../constants";
-import { fadeUp } from "../animations/variants";
+
+const SERVICES = [
+  { name: "Electrician", icon: FiZap, color: "text-blue-600", bg: "bg-blue-50", q: "Electrician" },
+  { name: "Plumber", icon: MdPlumbing, color: "text-sky-700", bg: "bg-sky-50", q: "Plumber" },
+  { name: "Carpenter", icon: FaHammer, color: "text-amber-800", bg: "bg-amber-50", q: "Carpenter" },
+  { name: "Painter", icon: FaPaintRoller, color: "text-orange-500", bg: "bg-orange-50", q: "Painter" },
+  { name: "AC Repair", icon: MdAcUnit, color: "text-teal-700", bg: "bg-teal-50", q: "AC Repair" },
+  { name: "CCTV Installation", icon: MdVideocam, color: "text-violet-700", bg: "bg-violet-50", q: "CCTV" },
+  { name: "Mason", icon: GiBrickWall, color: "text-orange-600", bg: "bg-orange-50", q: "Mason" },
+  { name: "Interior Design", icon: MdChair, color: "text-emerald-600", bg: "bg-emerald-50", q: "Interior" },
+  { name: "Pest Control", icon: MdPestControl, color: "text-lime-600", bg: "bg-lime-50", q: "Pest Control" },
+  { name: "More Services", icon: FiGrid, color: "text-navy-700", bg: "bg-navy-50", to: "/services" },
+];
 
 function Categories() {
   return (
-    <section id="categories" className="section-y bg-navy-50/50">
+    <section id="categories" className="pb-8 pt-10 sm:pt-12">
       <Container>
-        <SectionHeading
-          eyebrow="Popular Categories"
-          title="Every trade, one platform"
-          subtitle="Browse verified professionals across 20+ skilled service categories."
-        />
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="font-display text-lg font-semibold text-navy-800 sm:text-xl">
+            Popular Services
+          </h2>
+          <Link
+            to="/services"
+            className="inline-flex items-center gap-1 text-sm font-medium text-orange-500 hover:text-orange-600"
+          >
+            View All Services <FiArrowRight aria-hidden="true" />
+          </Link>
+        </div>
 
-        <div className="mt-8 sm:mt-10 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-          {CATEGORIES.map(({ id, name, icon: Icon, count }, index) => (
-            <motion.div
-              key={id}
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true, amount: 0.2 }}
-              custom={index}
-              variants={fadeUp}
-              whileHover={{ y: -4 }}
-            >
+        <ul className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-10">
+          {SERVICES.map(({ name, icon: Icon, color, bg, q, to }) => (
+            <li key={name}>
               <Link
-                to={id === "more" ? "/services" : `/workers/search?q=${encodeURIComponent(name)}`}
-                className="card-surface group flex h-full flex-row items-center gap-3 p-3 text-left hover:shadow-glow hover:border-orange-200 sm:flex-col sm:gap-2 sm:p-5 sm:text-center"
+                to={to || `/workers/search?q=${encodeURIComponent(q)}`}
+                className="group flex h-full flex-col items-center gap-2 rounded-xl border border-navy-100 bg-white px-2 py-4 text-center shadow-soft transition hover:-translate-y-1 hover:border-orange-200 hover:shadow-card"
               >
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl sm:h-12 sm:w-12 bg-navy-50 text-navy-700 text-xl transition-colors duration-300 group-hover:bg-orange-500 group-hover:text-white">
+                <span className={`flex h-12 w-12 items-center justify-center rounded-full text-2xl ${bg} ${color}`}>
                   <Icon aria-hidden="true" />
                 </span>
-                <span className="min-w-0">
-                  <span className="block truncate font-display font-semibold text-navy-800 text-sm">{name}</span>
-                  <span className="block text-xs text-navy-400">{count}</span>
-                </span>
+                <span className="text-xs font-medium leading-tight text-navy-700">{name}</span>
               </Link>
-            </motion.div>
+            </li>
           ))}
-        </div>
+        </ul>
       </Container>
     </section>
   );

@@ -1,17 +1,35 @@
 import { motion } from "framer-motion";
-import { FiSearch, FiMapPin, FiShield, FiStar, FiClock } from "react-icons/fi";
+import { FiSearch, FiMapPin, FiArrowRight, FiUserPlus, FiLock, FiClock } from "react-icons/fi";
+import { FaGooglePlay, FaApple } from "react-icons/fa";
+import { MdVerified, MdCurrencyRupee } from "react-icons/md";
+import { HiShieldCheck } from "react-icons/hi2";
 import { useForm } from "react-hook-form";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import Container from "../components/common/Container";
-import Button from "../components/common/Button";
-import { fadeUp, slideInRight } from "../animations/variants";
+import { fadeUp } from "../animations/variants";
 
-function HeroSearchBar() {
+// Drop your own worker photo at /public/hero-worker.png (transparent PNG looks best).
+const HERO_IMG = "/hero-worker.png";
+const HERO_FALLBACK =
+  "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?q=80&w=900&auto=format&fit=crop";
+
+const TRUST = [
+  { icon: MdVerified, label: "Verified Professionals" },
+  { icon: MdCurrencyRupee, label: "Transparent Pricing" },
+  { icon: FiLock, label: "Safe Payments" },
+  { icon: FiClock, label: "On-time Service" },
+];
+
+const STEPS = [
+  { t: "Choose a Service", d: "Select the type of work you need", c: "bg-navy-800" },
+  { t: "Pick a Professional", d: "Choose from verified experts near you", c: "bg-orange-500" },
+  { t: "Book & Relax", d: "They come, do the work, you relax!", c: "bg-emerald-500" },
+];
+
+function SearchBand() {
   const { register, handleSubmit } = useForm();
   const navigate = useNavigate();
 
-  // Hands the free-text service + location off to the worker search page,
-  // which resolves the service to a category and runs the search.
   const onSubmit = (data) => {
     const params = new URLSearchParams();
     const q = (data.query || "").trim();
@@ -23,176 +41,207 @@ function HeroSearchBar() {
   };
 
   return (
-    <form
-      onSubmit={handleSubmit(onSubmit)}
-      className="glass-card flex flex-col sm:flex-row sm:flex-wrap gap-2 rounded-2xl p-2.5 sm:p-2"
-      role="search"
-      aria-label="Search for a worker"
-    >
-      <div className="flex flex-1 sm:basis-[200px] items-center gap-3 rounded-xl bg-white px-4 py-3">
-        <FiSearch className="text-navy-400 text-lg shrink-0" aria-hidden="true" />
-        <label htmlFor="service-search" className="sr-only">
-          What service do you need?
-        </label>
-        <input
-          id="service-search"
-          type="text"
-          placeholder="What do you need? e.g. Electrician"
-          className="w-full bg-transparent text-sm text-navy-800 placeholder:text-navy-400 focus:outline-none"
-          {...register("query")}
-        />
-      </div>
+    <Container className="relative z-10 -mt-6 sm:-mt-10">
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        role="search"
+        aria-label="Search for a worker"
+        className="flex flex-col items-stretch gap-3 rounded-2xl bg-navy-800 p-4 shadow-card lg:flex-row lg:items-center lg:gap-6 lg:px-10 lg:py-5"
+      >
+        <h2 className="font-display text-xl font-semibold text-white lg:whitespace-nowrap lg:text-2xl !text-white">
+          What are you looking for?
+        </h2>
 
-      <div className="flex flex-1 sm:basis-[150px] items-center gap-3 rounded-xl bg-white px-4 py-3 sm:max-w-[240px]">
-        <FiMapPin className="text-navy-400 text-lg shrink-0" aria-hidden="true" />
-        <label htmlFor="location-search" className="sr-only">
-          Your location
-        </label>
-        <input
-          id="location-search"
-          type="text"
-          placeholder="Your location"
-          className="w-full bg-transparent text-sm text-navy-800 placeholder:text-navy-400 focus:outline-none"
-          {...register("location")}
-        />
-      </div>
+        <div className="flex flex-1 flex-col overflow-hidden rounded-xl bg-white sm:flex-row">
+          <label className="flex flex-1 items-center gap-3 px-4 py-3">
+            <FiSearch className="shrink-0 text-lg text-navy-400" aria-hidden="true" />
+            <span className="sr-only">Service</span>
+            <input
+              type="text"
+              placeholder="Search for Electrician, Plumber, Carpenter..."
+              className="w-full min-w-0 bg-transparent text-sm text-navy-800 placeholder:text-navy-400 focus:outline-none"
+              {...register("query")}
+            />
+          </label>
+          <label className="flex flex-1 items-center gap-3 border-t border-navy-100 px-4 py-3 sm:border-l sm:border-t-0">
+            <FiMapPin className="shrink-0 text-lg text-orange-500" aria-hidden="true" />
+            <span className="sr-only">Location</span>
+            <input
+              type="text"
+              placeholder="Enter your location"
+              className="w-full min-w-0 bg-transparent text-sm text-navy-800 placeholder:text-navy-400 focus:outline-none"
+              {...register("location")}
+            />
+          </label>
+        </div>
 
-      <Button type="submit" variant="primary" className="!rounded-xl shrink-0 sm:flex-1 xl:flex-none">
-        Find Workers
-      </Button>
-    </form>
-  );
-}
-
-function FloatingCard({ icon: Icon, title, subtitle, className, delay = 0 }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6, delay }}
-      className={`absolute glass-card rounded-2xl px-4 py-3 flex items-center gap-3 animate-float ${className}`}
-    >
-      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-50 text-orange-500">
-        <Icon />
-      </span>
-      <div>
-        <p className="text-sm font-semibold text-navy-800 leading-tight">{title}</p>
-        <p className="text-xs text-navy-500 leading-tight">{subtitle}</p>
-      </div>
-    </motion.div>
+        <button
+          type="submit"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-500 px-8 py-3 font-display font-semibold text-white transition-colors hover:bg-orange-600 lg:py-3.5"
+        >
+          <FiSearch aria-hidden="true" /> Search
+        </button>
+      </form>
+    </Container>
   );
 }
 
 function Hero() {
-  // PHASE 14F — pt shrunk from pt-32/pt-40: Navbar is no longer
-  // `fixed` (removed from layout flow), so this section no longer
-  // needs to compensate for a floating header on top of it — see
-  // MainLayout.jsx's PHASE 14F comment. This is now just the
-  // section's own breathing room.
   return (
-    <section id="top" className="relative overflow-hidden bg-white pt-8 pb-10 sm:pt-12 sm:pb-14 lg:pt-14 lg:pb-16">
-      {/* Background grid + glow */}
-      <div className="absolute inset-0 bg-grid-pattern bg-[size:36px_36px] [mask-image:radial-gradient(ellipse_60%_60%_at_50%_0%,black,transparent)]" />
-      <div className="absolute -top-40 -right-40 h-96 w-96 rounded-full bg-orange-200/40 blur-3xl" />
-      <div className="absolute -bottom-40 -left-40 h-96 w-96 rounded-full bg-navy-200/30 blur-3xl" />
+    <>
+      <section
+        id="top"
+        className="relative overflow-hidden bg-gradient-to-r from-white via-white to-navy-50 pb-16 pt-8 sm:pb-20 sm:pt-12 lg:pb-24 lg:pt-14"
+      >
+        <Container className="relative grid items-center gap-8 lg:grid-cols-[1.05fr_0.8fr_0.75fr] lg:gap-4">
+          {/* Copy */}
+          <div className="order-1">
+            <motion.span
+              initial="hidden"
+              animate="visible"
+              variants={fadeUp}
+              className="inline-flex items-center gap-2 rounded-full bg-navy-50 px-3 py-1.5 text-xs font-medium text-navy-700 sm:text-sm"
+            >
+              <HiShieldCheck className="text-base text-navy-500" aria-hidden="true" />
+              Trusted by 50,000+ Customers
+            </motion.span>
 
-      <Container className="relative grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] gap-8 lg:gap-12 items-center">
-        {/* Left: Copy + Search */}
-        <div>
-          <motion.span initial="hidden" animate="visible" custom={0} variants={fadeUp} className="section-eyebrow">
-            India's Most Trusted Workforce Platform
-          </motion.span>
+            <motion.h1
+              initial="hidden"
+              animate="visible"
+              custom={1}
+              variants={fadeUp}
+              className="mt-4 text-[2.25rem] font-extrabold leading-[1.1] tracking-tight text-navy-800 sm:text-5xl xl:text-[3.5rem]"
+            >
+              Find Trusted Workers
+              <span className="block text-orange-500">For Every Work</span>
+            </motion.h1>
 
-          <motion.h1
-            initial="hidden"
-            animate="visible"
-            custom={1}
-            variants={fadeUp}
-            className="mt-4 text-[2rem] sm:text-5xl xl:text-[3.5rem] font-extrabold leading-[1.15] tracking-tight text-navy-800"
-          >
-            Har Kaam Ke Liye,{" "}
-            <span className="relative whitespace-nowrap text-orange-500">
-              Sahi Insaan
-              <svg
-                className="absolute -bottom-1 left-0 w-full"
-                viewBox="0 0 300 12"
-                fill="none"
-                aria-hidden="true"
+            <motion.p
+              initial="hidden"
+              animate="visible"
+              custom={2}
+              variants={fadeUp}
+              className="mt-4 max-w-md text-base text-navy-600 sm:text-lg"
+            >
+              Connect with verified and experienced professionals near you. Quick booking, safe
+              payments and quality work – all in one platform.
+            </motion.p>
+
+            <motion.div
+              initial="hidden"
+              animate="visible"
+              custom={3}
+              variants={fadeUp}
+              className="mt-6 flex flex-col gap-3 sm:flex-row"
+            >
+              <Link
+                to="/workers/search"
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-orange-500 px-6 py-3 text-sm font-semibold text-white shadow-glow transition-colors hover:bg-orange-600"
               >
-                <path d="M2 9C60 2 240 2 298 9" stroke="#FF7A1A" strokeWidth="4" strokeLinecap="round" />
-              </svg>
-            </span>{" "}
-            Se Jude.
-          </motion.h1>
+                Book a Worker <FiArrowRight aria-hidden="true" />
+              </Link>
+              <Link
+                to="/register-worker"
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-navy-800 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-navy-700"
+              >
+                Join as a Worker <FiUserPlus aria-hidden="true" />
+              </Link>
+            </motion.div>
 
-          <motion.p
-            initial="hidden"
-            animate="visible"
-            custom={2}
-            variants={fadeUp}
-            className="mt-4 text-base sm:text-lg text-navy-500 max-w-xl"
-          >
-            Book verified electricians, plumbers, painters, carpenters and 20+ trades — background
-            checked, fairly priced, and ready in as little as 30 minutes.
-          </motion.p>
-
-          <motion.div initial="hidden" animate="visible" custom={3} variants={fadeUp} className="mt-6">
-            <HeroSearchBar />
-          </motion.div>
-
-          <motion.div
-            initial="hidden"
-            animate="visible"
-            custom={4}
-            variants={fadeUp}
-            className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2"
-          >
-            <div className="flex items-center gap-2 text-sm text-navy-600">
-              <FiShield className="text-orange-500" />
-              100% Verified Workers
-            </div>
-            <div className="flex items-center gap-2 text-sm text-navy-600">
-              <FiStar className="text-orange-500" />
-              4.8/5 Average Rating
-            </div>
-            <div className="flex items-center gap-2 text-sm text-navy-600">
-              <FiClock className="text-orange-500" />
-              30-Min Emergency Service
-            </div>
-          </motion.div>
-        </div>
-
-        {/* Right: Worker Image + Floating Cards */}
-        <motion.div initial="hidden" animate="visible" variants={slideInRight} className="relative mx-auto hidden w-full max-w-sm sm:block sm:max-w-md lg:max-w-none">
-          <div className="relative rounded-[2rem] overflow-hidden shadow-card border-4 border-white">
-            <img
-              src="https://images.unsplash.com/photo-1621905251189-08b45d6a269e?q=80&w=800&auto=format&fit=crop"
-              alt="Verified KaamSetu electrician professional at work"
-              className="h-[320px] sm:h-[360px] lg:h-[460px] w-full object-cover"
-              loading="eager"
-              width={800}
-              height={520}
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-navy-900/40 via-transparent to-transparent" />
+            <motion.ul
+              initial="hidden"
+              animate="visible"
+              custom={4}
+              variants={fadeUp}
+              className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:max-w-xl"
+            >
+              {TRUST.map(({ icon: Icon, label }) => (
+                <li
+                  key={label}
+                  className="flex items-center gap-2 rounded-xl bg-white px-3 py-2.5 shadow-soft"
+                >
+                  <Icon className="shrink-0 text-2xl text-orange-500" aria-hidden="true" />
+                  <span className="text-xs font-medium leading-tight text-navy-700">{label}</span>
+                </li>
+              ))}
+            </motion.ul>
           </div>
 
-          <FloatingCard
-            icon={FiShield}
-            title="Verified Badge"
-            subtitle="ID + Police Checked"
-            className="left-2 top-6 hidden sm:flex lg:-left-6 lg:top-10"
-            delay={0.3}
-          />
-          <FloatingCard
-            icon={FiStar}
-            title="4.9 Rating"
-            subtitle="2,300+ Reviews"
-            className="right-2 bottom-10 hidden sm:flex lg:-right-4 lg:bottom-14"
-            delay={0.5}
-          />
-        </motion.div>
-      </Container>
-    </section>
+          {/* Worker photo */}
+          <div className="order-3 flex items-end justify-center lg:order-2">
+            <img
+              src={HERO_IMG}
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = HERO_FALLBACK;
+                e.currentTarget.className =
+                  "h-72 w-full max-w-sm rounded-[2rem] object-cover object-top shadow-card sm:h-96 lg:h-[26rem]";
+              }}
+              alt="Smiling KaamSetu professional wearing a safety helmet"
+              className="h-auto max-h-[26rem] w-auto max-w-full object-contain"
+              width={520}
+              height={620}
+              loading="eager"
+            />
+          </div>
+
+          {/* Side cards */}
+          <div className="order-2 flex flex-col gap-4 lg:order-3">
+            <div className="rounded-2xl bg-white p-5 shadow-card">
+              <h2 className="font-display text-base font-semibold text-navy-800">
+                Book in 3 Simple Steps
+              </h2>
+              <ol className="mt-4 space-y-4">
+                {STEPS.map((s, i) => (
+                  <li key={s.t} className="flex items-start gap-3">
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${s.c}`}
+                    >
+                      {i + 1}
+                    </span>
+                    <span>
+                      <span className="block text-sm font-semibold text-navy-800">{s.t}</span>
+                      <span className="block text-xs text-navy-500">{s.d}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div className="rounded-2xl bg-white p-5 shadow-card">
+              <h2 className="font-display text-base font-semibold text-navy-800">
+                Download Our App
+              </h2>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <a
+                  href="#"
+                  className="flex items-center gap-2 rounded-lg bg-black px-3 py-2 text-white"
+                >
+                  <FaGooglePlay aria-hidden="true" />
+                  <span className="text-[10px] leading-tight">
+                    GET IT ON
+                    <span className="block text-sm font-semibold">Google Play</span>
+                  </span>
+                </a>
+                <a
+                  href="#"
+                  className="flex items-center gap-2 rounded-lg bg-black px-3 py-2 text-white"
+                >
+                  <FaApple className="text-lg" aria-hidden="true" />
+                  <span className="text-[10px] leading-tight">
+                    Download on the
+                    <span className="block text-sm font-semibold">App Store</span>
+                  </span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </Container>
+      </section>
+
+      <SearchBand />
+    </>
   );
 }
 

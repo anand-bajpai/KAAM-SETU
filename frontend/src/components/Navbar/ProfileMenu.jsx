@@ -41,7 +41,6 @@ function getMenuItems(role) {
         { label: "Profile", to: "/account/profile", icon: FiUser },
         { label: "My Dashboard", to: "/user/dashboard", icon: FiGrid },
         { label: "My Bookings", to: "/user/dashboard#bookings", icon: FiCalendar },
-        { label: "Recent Booking", to: "/user/dashboard#recent-booking", icon: FiClock },
         { label: "My Complaints", to: "/complaints", icon: FiAlertCircle },
       ];
     case "worker":
@@ -50,8 +49,7 @@ function getMenuItems(role) {
         { label: "Worker Dashboard", to: "/worker/dashboard", icon: FiGrid },
         { label: "My Jobs", to: "/worker/dashboard#jobs", icon: FiBriefcase },
         { label: "Earnings", to: "/worker/dashboard#earnings", icon: FiDollarSign },
-        { label: "Settlements", to: "/worker/dashboard#earnings-history", icon: FiCreditCard },
-        { label: "Reviews", to: "/worker/dashboard#reviews", icon: FiStar },
+        { label: "Reviews & Records", to: "/worker/dashboard#profile", icon: FiStar },
         { label: "My Complaints", to: "/complaints", icon: FiAlertCircle },
       ];
     case "admin":
@@ -73,7 +71,6 @@ function getMenuItems(role) {
         { label: "Bookings", to: "/admin/bookings", icon: FiCalendar },
         { label: "Complaints", to: "/admin/complaints", icon: FiAlertCircle },
         { label: "Financial Overview", to: "/super-admin/dashboard#financial", icon: FiPieChart },
-        { label: "Settlements", to: "/super-admin/dashboard#settlements", icon: FiCreditCard },
         { label: "Services & Categories", to: "/super-admin/dashboard#services", icon: FiTool },
       ];
     default:

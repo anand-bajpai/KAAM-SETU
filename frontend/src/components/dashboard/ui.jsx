@@ -112,3 +112,47 @@ export function CtaCard({ to, title, text, cta }) {
 export function Skeleton({ className }) {
   return <div className={cn("animate-pulse rounded-2xl bg-slate-100", className)} />;
 }
+
+/* ---------- Tabs: sub-navigation inside one section ---------- */
+export function Tabs({ tabs, value, onChange }) {
+  return (
+    <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          role="tab"
+          aria-selected={value === t.id}
+          onClick={() => onChange(t.id)}
+          className={cn(
+            "flex-1 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition",
+            value === t.id ? "bg-white text-navy-800 shadow-sm" : "text-slate-500 hover:text-navy-800"
+          )}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- GradientStat: colourful KPI ---------- */
+const GRADIENTS = {
+  orange: "from-orange-500 to-amber-400",
+  blue: "from-blue-600 to-sky-400",
+  green: "from-emerald-600 to-teal-400",
+  purple: "from-violet-600 to-fuchsia-400",
+  navy: "from-navy-800 to-navy-500",
+  red: "from-rose-600 to-orange-400",
+};
+
+export function GradientStat({ label, value, sub, icon: Icon, tone = "orange" }) {
+  return (
+    <div className={cn("relative overflow-hidden rounded-2xl bg-gradient-to-br p-4 text-white shadow-card", GRADIENTS[tone] || GRADIENTS.orange)}>
+      {Icon && <Icon aria-hidden="true" className="absolute -bottom-3 -right-3 text-7xl opacity-20" />}
+      <p className="text-xs font-medium text-white/85">{label}</p>
+      <p className="mt-1 truncate font-display text-2xl font-bold tabular-nums sm:text-3xl">{value}</p>
+      {sub && <p className="mt-0.5 truncate text-xs text-white/80">{sub}</p>}
+    </div>
+  );
+}

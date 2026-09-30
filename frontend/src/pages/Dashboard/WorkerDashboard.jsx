@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useSocket } from "../../context/SocketContext";
 import apiClient from "../../services/api";
 import * as authService from "../../services/authService";
 import { SOCKET_EVENTS } from "../../constants/socketEvents";
-import DashboardShell from "./DashboardShell";
+import AdminPanelLayout from "../../layouts/AdminPanelLayout";
+import WorkerOverview from "../../components/dashboard/WorkerOverview";
+import { Panel, Tabs } from "../../components/dashboard/ui";
+import { FiGrid, FiBriefcase, FiDollarSign, FiUser } from "react-icons/fi";
+import WorkerProfileHub from "../../components/dashboard/WorkerProfileHub";
 import WorkerJobsPanel from "../../components/dashboard/WorkerJobsPanel";
-import WorkerEarningsSummary from "../../components/dashboard/WorkerEarningsSummary";
 import WorkerEarningsHistory from "../../components/dashboard/WorkerEarningsHistory";
 import WorkerBalanceCard from "../../components/dashboard/WorkerBalanceCard";
-import ReviewList from "../../components/reviews/ReviewList";
 
 const STATUS_COPY = {
   pending: {
@@ -96,102 +97,68 @@ function WorkerDashboard() {
     }
   };
 
+  const sections = [
+    {
+      id: "overview",
+      label: "Overview",
+      icon: FiGrid,
+      description: "Your status, earnings and performance at a glance.",
+      render: () => (
+        <WorkerOverview
+          user={user}
+          status={status}
+          copy={copy}
+          isAvailable={isAvailable}
+          updating={updating}
+          error={error}
+          onToggle={toggleAvailability}
+        />
+      ),
+    },
+    {
+      id: "jobs",
+      label: "Jobs",
+      icon: FiBriefcase,
+      description: "Accept new requests, start work and mark jobs complete.",
+      render: () => (
+        <Panel>
+          <WorkerJobsPanel isApproved={status === "approved"} />
+        </Panel>
+      ),
+    },
+    {
+      id: "earnings",
+      label: "Earnings",
+      icon: FiDollarSign,
+      description: "Your balance, payouts and every paid job.",
+      render: () => <EarningsSection />,
+    },
+    {
+      id: "profile",
+      label: "My profile & records",
+      icon: FiUser,
+      description: "Your details, job history, reviews and complaints in one place.",
+      render: () => <WorkerProfileHub user={user} />,
+    },
+  ];
+
+  return <AdminPanelLayout sections={sections} />;
+}
+
+function EarningsSection() {
+  const [tab, setTab] = useState("balance");
   return (
-    <DashboardShell title="Worker dashboard" description={`Welcome, ${user?.name || "there"}.`}>
-      <div className={`mb-6 inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${copy.className}`}>
-        {copy.label}
-      </div>
-      <p className="text-slate-600">{copy.message}</p>
-
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <div className="rounded-lg border border-slate-200 p-4">
-          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">City</h2>
-          <p className="text-slate-900">{user?.workerProfile?.city || "—"}</p>
-        </div>
-
-        <div className="rounded-lg border border-slate-200 p-4">
-          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">Categories</h2>
-          <p className="text-slate-900">{(user?.workerProfile?.categories || []).join(", ") || "—"}</p>
-        </div>
-
-        <div className="rounded-lg border border-slate-200 p-4">
-          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">Rating</h2>
-          <p className="text-slate-900">
-            ⭐ {user?.workerProfile?.rating ?? 0} / 5{" "}
-            <span className="text-sm text-slate-500">
-              ({user?.workerProfile?.reviewCount ?? 0} review{(user?.workerProfile?.reviewCount ?? 0) === 1 ? "" : "s"})
-            </span>
-          </p>
-        </div>
-
-        <div className="rounded-lg border border-slate-200 p-4">
-          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">Completed jobs</h2>
-          <p className="text-slate-900">{user?.workerProfile?.completedJobs ?? 0}</p>
-        </div>
-      </div>
-
-      <div className="mt-6 rounded-lg border border-slate-200 p-4">
-        <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">Availability</h2>
-
-        {status === "approved" ? (
-          <>
-            <p className="mb-3 text-sm text-slate-500">
-              Currently: <span className="font-medium text-slate-900">{isAvailable ? "Available" : "Not available"}</span>
-            </p>
-            <button
-              onClick={toggleAvailability}
-              disabled={updating}
-              className={`rounded-lg px-4 py-2 text-sm font-medium text-white transition disabled:opacity-60 ${
-                isAvailable ? "bg-red-600 hover:bg-red-700" : "bg-green-600 hover:bg-green-700"
-              }`}
-            >
-              {updating ? "Updating…" : isAvailable ? "Go unavailable" : "Go available"}
-            </button>
-            {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
-          </>
-        ) : (
-          <p className="text-sm text-slate-500">
-            Availability can only be set once your profile is approved.
-          </p>
-        )}
-      </div>
-
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="earnings">
-        Earnings
-      </h2>
-      <WorkerEarningsSummary />
-
-      <h2 className="mb-3 mt-8 text-lg font-semibold text-slate-900" id="balance">
-        Balance &amp; settlements
-      </h2>
-      <WorkerBalanceCard />
-
-      <h2 className="mb-3 mt-8 text-lg font-semibold text-slate-900" id="earnings-history">
-        Earnings history
-      </h2>
-      <WorkerEarningsHistory />
-
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="jobs">
-        Jobs
-      </h2>
-      <WorkerJobsPanel isApproved={status === "approved"} />
-
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="reviews">
-        Reviews
-      </h2>
-      {user?._id ? <ReviewList workerId={user._id} pageSize={5} /> : null}
-
-      {/* PHASE 9C — complaint + dispute management */}
-      <div className="mb-4 mt-12">
-        <Link
-          to="/complaints"
-          className="inline-block rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          My complaints →
-        </Link>
-        <p className="mt-2 text-xs text-slate-500">Raise a complaint about a booking, or check on one you've filed.</p>
-      </div>
-    </DashboardShell>
+    <Panel>
+      <Tabs
+        tabs={[
+          { id: "balance", label: "Balance & payouts" },
+          { id: "history", label: "Earnings history" },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === "balance" ? <WorkerBalanceCard /> : <WorkerEarningsHistory />}
+    </Panel>
   );
 }
 

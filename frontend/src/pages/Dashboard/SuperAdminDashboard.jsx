@@ -2,25 +2,22 @@ import { useState } from "react";
 import {
   FiAlertCircle,
   FiCalendar,
-  FiCreditCard,
   FiGrid,
   FiLayers,
   FiPieChart,
-  FiSend,
   FiUserPlus,
   FiUsers,
 } from "react-icons/fi";
+import { Link } from "react-router-dom";
 import * as authService from "../../services/authService";
 import AdminPanelLayout from "../../layouts/AdminPanelLayout";
 import OperationalDashboardPanel from "../../components/dashboard/OperationalDashboardPanel";
 import WorkerManagementPanel from "../../components/dashboard/WorkerManagementPanel";
 import BookingManagementPanel from "../../components/dashboard/BookingManagementPanel";
-import SettlementPanel from "../../components/dashboard/SettlementPanel";
-import WorkerPayoutsPanel from "../../components/dashboard/WorkerPayoutsPanel";
-import FinancialDashboardPanel from "../../components/dashboard/FinancialDashboardPanel";
+import FinanceHub from "../../components/dashboard/FinanceHub";
 import AdminServiceManagement from "../../components/dashboard/AdminServiceManagement";
 import PasswordInput from "../../components/common/PasswordInput";
-import { CtaCard, Panel } from "../../components/dashboard/ui";
+import { Panel } from "../../components/dashboard/ui";
 
 const inputCls =
   "w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-navy-500";
@@ -191,17 +188,15 @@ function SuperAdminDashboard() {
       icon: FiCalendar,
       description: "Every booking across every city, with live status and city filters.",
       render: () => (
-        <div className="space-y-4">
-          <Panel>
-            <BookingManagementPanel />
-          </Panel>
-          <CtaCard
-            to="/admin/bookings"
-            title="Booking operations"
-            text="Search, paginate and act on any booking — assign or reassign a worker, or cancel."
-            cta="Open booking operations"
-          />
-        </div>
+        <Panel
+          action={
+            <Link to="/admin/bookings" className="text-xs font-semibold text-orange-600 hover:underline">
+              Search all bookings →
+            </Link>
+          }
+        >
+          <BookingManagementPanel />
+        </Panel>
       ),
     },
     {
@@ -215,50 +210,15 @@ function SuperAdminDashboard() {
         </Panel>
       ),
     },
-    {
-      id: "complaints",
-      label: "Complaints",
-      icon: FiAlertCircle,
-      description: "Every complaint across every city.",
-      render: () => (
-        <CtaCard
-          to="/admin/complaints"
-          title="Complaint operations"
-          text="Review, assign, prioritize and resolve customer / worker complaints and disputes."
-          cta="Open complaint operations"
-        />
-      ),
-    },
+    { id: "complaints", label: "Complaints", icon: FiAlertCircle, to: "/admin/complaints" },
     {
       id: "financial",
-      label: "Financial",
+      label: "Finance",
       icon: FiPieChart,
-      description: "Platform-wide financial reports across every city.",
+      description: "Revenue reports, cash settlements and worker payouts across every city.",
       render: () => (
         <Panel>
-          <FinancialDashboardPanel />
-        </Panel>
-      ),
-    },
-    {
-      id: "settlements",
-      label: "Settlements",
-      icon: FiCreditCard,
-      description: "Settle outstanding cash commission and review the full history.",
-      render: () => (
-        <Panel>
-          <SettlementPanel />
-        </Panel>
-      ),
-    },
-    {
-      id: "worker-payouts",
-      label: "Payouts",
-      icon: FiSend,
-      description: "Pay workers their net online earnings. Every step is audit-logged.",
-      render: () => (
-        <Panel>
-          <WorkerPayoutsPanel />
+          <FinanceHub />
         </Panel>
       ),
     },

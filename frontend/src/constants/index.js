@@ -21,11 +21,23 @@ export const CONTACT = {
 };
 
 export const NAV_LINKS = [
-  { label: "Services", href: "#categories" },
-  { label: "How It Works", href: "#how-it-works" },
-  { label: "Featured Workers", href: "#featured-workers" },
-  { label: "Cities", href: "#cities" },
-  { label: "FAQ", href: "#faq" },
+  { label: "Home", href: "/", end: true },
+  { label: "About Us", href: "/about" },
+  {
+    label: "Services",
+    href: "/services",
+    children: [
+      { label: "Electrician", href: "/workers/search?q=Electrician" },
+      { label: "Plumber", href: "/workers/search?q=Plumber" },
+      { label: "Carpenter", href: "/workers/search?q=Carpenter" },
+      { label: "Painter", href: "/workers/search?q=Painter" },
+      { label: "All Services", href: "/services" },
+    ],
+  },
+  { label: "How It Works", href: "/#how-it-works" },
+  { label: "For Workers", href: "/register-worker" },
+  { label: "Blog", href: "/blog" },
+  { label: "Contact Us", href: "/contact" },
 ];
 
 export const LANGUAGES = [

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Link, useLocation } from "react-router-dom";
-import { FiMenu, FiX, FiSearch, FiGlobe } from "react-icons/fi";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import { FiMenu, FiX, FiGlobe, FiChevronDown, FiHome } from "react-icons/fi";
 import Container from "../common/Container";
 import Button from "../common/Button";
-import { APP_NAME, NAV_LINKS, LANGUAGES } from "../../constants";
+import { NAV_LINKS, LANGUAGES } from "../../constants";
 import { cn } from "../../utils/cn";
 import { useAuth, ROLE_DASHBOARD_PATH } from "../../context/AuthContext";
 import NotificationBell from "../notifications/NotificationBell";
@@ -52,13 +52,21 @@ function Navbar() {
         {(() => {
           const logoInner = (
             <>
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-800 text-orange-500">
-                K
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-500 text-xl text-white">
+                <FiHome aria-hidden="true" />
               </span>
-              {APP_NAME}
+              <span className="flex flex-col leading-none">
+                <span className="text-2xl">
+                  <span className="text-navy-800">Kaam</span>
+                  <span className="text-orange-500">Setu</span>
+                </span>
+                <span className="mt-1 hidden text-[10px] font-medium text-navy-600 sm:block">
+                  हर काम के लिए, सही इंसान से जुड़ें
+                </span>
+              </span>
             </>
           );
-          const logoClass = "flex shrink-0 items-center gap-2 font-display font-extrabold text-xl text-navy-800";
+          const logoClass = "flex shrink-0 items-center gap-2 font-display font-extrabold text-navy-800";
           return isPanel ? (
             <Link to={ROLE_DASHBOARD_PATH[user?.role] || "/"} className={logoClass}>
               {logoInner}
@@ -72,12 +80,45 @@ function Navbar() {
 
         {/* Desktop Nav — landing-page anchors only make sense on the public site */}
         {!isPanel && (
-          <nav className="hidden lg:flex flex-1 items-center justify-center gap-0.5 px-4" aria-label="Primary">
-            {NAV_LINKS.map((link) => (
-              <a key={link.href} href={link.href} className="btn-ghost !px-3 text-sm whitespace-nowrap">
-                {link.label}
-              </a>
-            ))}
+          <nav className="hidden lg:flex flex-1 items-center justify-center gap-1 xl:gap-3 px-4" aria-label="Primary">
+            {NAV_LINKS.map((link) =>
+              link.children ? (
+                <div key={link.label} className="group relative">
+                  <NavLink
+                    to={link.href}
+                    className="flex items-center gap-1 whitespace-nowrap px-2 py-2 text-sm font-medium text-navy-800 hover:text-orange-500 xl:px-3"
+                  >
+                    {link.label}
+                    <FiChevronDown className="transition-transform group-hover:rotate-180" aria-hidden="true" />
+                  </NavLink>
+                  <div className="invisible absolute left-0 top-full z-50 w-52 rounded-xl border border-navy-100 bg-white p-2 opacity-0 shadow-card transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+                    {link.children.map((c) => (
+                      <Link key={c.label} to={c.href} className="block rounded-lg px-3 py-2 text-sm text-navy-700 hover:bg-orange-50 hover:text-orange-600">
+                        {c.label}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              ) : link.href.startsWith("/#") ? (
+                <a key={link.label} href={link.href} className="whitespace-nowrap px-2 py-2 text-sm font-medium text-navy-800 hover:text-orange-500 xl:px-3">
+                  {link.label}
+                </a>
+              ) : (
+                <NavLink
+                  key={link.label}
+                  to={link.href}
+                  end={link.end}
+                  className={({ isActive }) =>
+                    cn(
+                      "whitespace-nowrap border-b-2 px-2 py-2 text-sm font-medium xl:px-3",
+                      isActive ? "border-orange-500 text-orange-500" : "border-transparent text-navy-800 hover:text-orange-500"
+                    )
+                  }
+                >
+                  {link.label}
+                </NavLink>
+              )
+            )}
           </nav>
         )}
 
@@ -91,25 +132,14 @@ function Navbar() {
             <>
               <button
                 type="button"
-                aria-label="Search"
-                className="flex h-10 w-10 items-center justify-center rounded-full text-navy-700 hover:bg-navy-50 transition-colors"
-              >
-                <FiSearch className="text-lg" />
-              </button>
-
-              <button
-                type="button"
                 aria-label="Switch language"
                 onClick={() => setLanguage((prev) => (prev === "en" ? "hi" : "en"))}
                 className="flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-navy-700 hover:bg-navy-50 transition-colors"
               >
                 <FiGlobe />
-                {LANGUAGES.find((l) => l.code === language)?.label}
+                {language === "en" ? "हिंदी" : "English"}
               </button>
 
-              <a href="#become-partner" className="btn-ghost hidden !px-3 text-sm xl:inline-flex">
-                Become a Worker
-              </a>
             </>
           )}
 
@@ -120,12 +150,18 @@ function Navbar() {
             </div>
           ) : (
             <>
-              <Link to="/login" className="btn-ghost !px-3 text-sm">
+              <Link
+                to="/login"
+                className="mx-1 rounded-lg border border-orange-500 px-6 py-2.5 text-sm font-medium text-orange-500 transition-colors hover:bg-orange-50"
+              >
                 Login
               </Link>
-              <Button href="/register" variant="primary" className="!py-2.5 !px-5 text-sm whitespace-nowrap">
-                Register
-              </Button>
+              <Link
+                to="/register"
+                className="rounded-lg bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-orange-600"
+              >
+                Join Now
+              </Link>
             </>
           )}
         </div>
@@ -161,7 +197,7 @@ function Navbar() {
                 <>
                   {NAV_LINKS.map((link) => (
                     <a
-                      key={link.href}
+                      key={link.label}
                       href={link.href}
                       onClick={() => setIsMenuOpen(false)}
                       className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50"
@@ -169,10 +205,13 @@ function Navbar() {
                       {link.label}
                     </a>
                   ))}
-                  <div className="h-px bg-navy-100 my-2" />
-                  <a href="#become-partner" className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50">
-                    Become a Worker
-                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setLanguage((p) => (p === "en" ? "hi" : "en"))}
+                    className="flex items-center gap-2 rounded-lg px-4 py-3 text-left font-medium text-navy-700 hover:bg-navy-50"
+                  >
+                    <FiGlobe /> {language === "en" ? "हिंदी" : "English"}
+                  </button>
                 </>
               )}
 
@@ -233,8 +272,8 @@ function Navbar() {
                   >
                     Login
                   </Link>
-                  <Button href="/register" variant="primary" className="mt-2 w-full">
-                    Register
+                  <Button href="/register" variant="primary" className="mt-2 w-full !rounded-lg">
+                    Join Now
                   </Button>
                 </>
               )}

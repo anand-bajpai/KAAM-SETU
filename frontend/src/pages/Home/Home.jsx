@@ -2,6 +2,7 @@ import { Helmet } from "react-helmet-async";
 import Hero from "../../sections/Hero";
 import Categories from "../../sections/Categories";
 import Statistics from "../../sections/Statistics";
+import SafetyBanner from "../../sections/SafetyBanner";
 import WhyChooseUs from "../../sections/WhyChooseUs";
 import HowItWorks from "../../sections/HowItWorks";
 import FeaturedWorkers from "../../sections/FeaturedWorkers";
@@ -26,8 +27,9 @@ function Home() {
       <Hero />
       <Categories />
       <Statistics />
-      <WhyChooseUs />
       <HowItWorks />
+      <SafetyBanner />
+      <WhyChooseUs />
       <FeaturedWorkers />
       <EmergencyBooking />
       <Testimonials />

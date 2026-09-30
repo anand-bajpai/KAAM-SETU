@@ -1,23 +1,20 @@
 import {
   FiAlertCircle,
   FiCalendar,
-  FiCreditCard,
   FiGrid,
   FiLayers,
   FiPieChart,
-  FiSend,
   FiUsers,
 } from "react-icons/fi";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import AdminPanelLayout from "../../layouts/AdminPanelLayout";
 import OperationalDashboardPanel from "../../components/dashboard/OperationalDashboardPanel";
 import WorkerManagementPanel from "../../components/dashboard/WorkerManagementPanel";
 import BookingManagementPanel from "../../components/dashboard/BookingManagementPanel";
-import SettlementPanel from "../../components/dashboard/SettlementPanel";
-import WorkerPayoutsPanel from "../../components/dashboard/WorkerPayoutsPanel";
-import FinancialDashboardPanel from "../../components/dashboard/FinancialDashboardPanel";
+import FinanceHub from "../../components/dashboard/FinanceHub";
 import AdminServiceManagement from "../../components/dashboard/AdminServiceManagement";
-import { CtaCard, Panel } from "../../components/dashboard/ui";
+import { Panel } from "../../components/dashboard/ui";
 
 function Chips({ items, empty }) {
   if (items.length === 0) return <p className="text-sm text-slate-500">{empty}</p>;
@@ -43,95 +40,46 @@ function AdminDashboard() {
       id: "overview",
       label: "Overview",
       icon: FiGrid,
-      description: "Restricted to your managed cities. Requires the view_dashboard permission.",
+      description: "Live numbers for your managed cities.",
+      render: () => <OperationalDashboardPanel />,
+    },
+    {
+      id: "bookings",
+      label: "Bookings",
+      icon: FiCalendar,
+      description: "Filter by status or city. Open a booking to assign a worker or cancel.",
       render: () => (
-        <div className="space-y-4 sm:space-y-5">
-          <OperationalDashboardPanel />
-          <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
-            <Panel title="Managed cities">
-              <Chips items={managedCities} empty="No cities assigned yet — contact a super admin." />
-            </Panel>
-            <Panel title="Your permissions">
-              <Chips items={permissions} empty="No permissions assigned yet." />
-            </Panel>
-          </div>
-        </div>
+        <Panel
+          action={
+            <Link to="/admin/bookings" className="text-xs font-semibold text-orange-600 hover:underline">
+              Search all bookings →
+            </Link>
+          }
+        >
+          <BookingManagementPanel />
+        </Panel>
       ),
     },
     {
       id: "workers",
       label: "Workers",
       icon: FiUsers,
-      description: "Workers inside your managed cities (pending → under review → approved/rejected → suspended).",
+      description: "Approve, review or suspend workers in your cities.",
       render: () => (
         <Panel>
           <WorkerManagementPanel />
         </Panel>
       ),
     },
-    {
-      id: "bookings",
-      label: "Bookings",
-      icon: FiCalendar,
-      description: "Bookings inside your managed cities. Filter by status or city.",
-      render: () => (
-        <div className="space-y-4">
-          <Panel>
-            <BookingManagementPanel />
-          </Panel>
-          <CtaCard
-            to="/admin/bookings"
-            title="Booking operations"
-            text="Search, paginate and act on individual bookings — assign or reassign a worker, or cancel."
-            cta="Open booking operations"
-          />
-        </div>
-      ),
-    },
-    {
-      id: "complaints",
-      label: "Complaints",
-      icon: FiAlertCircle,
-      description: "Complaints inside your managed cities. Requires manage_complaints.",
-      render: () => (
-        <CtaCard
-          to="/admin/complaints"
-          title="Complaint operations"
-          text="Review, assign, prioritize and resolve customer / worker complaints."
-          cta="Open complaint operations"
-        />
-      ),
-    },
+    { id: "complaints", label: "Complaints", icon: FiAlertCircle, to: "/admin/complaints" },
     {
       id: "financial",
-      label: "Financial",
+      label: "Finance",
       icon: FiPieChart,
-      description: "Restricted to workers and bookings inside your managed cities.",
+      description: "Revenue reports, cash settlements and worker payouts in one place.",
       render: () => (
         <Panel>
-          <FinancialDashboardPanel />
-        </Panel>
-      ),
-    },
-    {
-      id: "settlements",
-      label: "Settlements",
-      icon: FiCreditCard,
-      description: "Settle outstanding cash commission and review history for your cities.",
-      render: () => (
-        <Panel>
-          <SettlementPanel />
-        </Panel>
-      ),
-    },
-    {
-      id: "worker-payouts",
-      label: "Payouts",
-      icon: FiSend,
-      description: "Pay workers their net online earnings. Every step is audit-logged.",
-      render: () => (
-        <Panel>
-          <WorkerPayoutsPanel />
+          <FinanceHub />
         </Panel>
       ),
     },
@@ -139,7 +87,7 @@ function AdminDashboard() {
       id: "services",
       label: "Services",
       icon: FiLayers,
-      description: "Platform-wide catalog. Requires manage_categories / manage_services.",
+      description: "Service catalog. Requires manage_categories / manage_services.",
       render: () => (
         <Panel>
           <AdminServiceManagement />
@@ -148,7 +96,17 @@ function AdminDashboard() {
     },
   ];
 
-  return <AdminPanelLayout sections={sections} />;
+  const footerNote = (
+    <div className="rounded-2xl border border-slate-200 bg-white p-3 text-xs text-slate-500 shadow-sm">
+      <p className="mb-1.5 font-semibold text-navy-800">Your access</p>
+      <Chips items={managedCities} empty="No cities assigned yet." />
+      <div className="mt-2">
+        <Chips items={permissions} empty="No permissions assigned yet." />
+      </div>
+    </div>
+  );
+
+  return <AdminPanelLayout sections={sections} footerNote={footerNote} />;
 }
 
 export default AdminDashboard;

@@ -1,11 +1,11 @@
 import { useEffect } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useAuth } from "../context/AuthContext";
 import NotificationToaster from "../components/notifications/NotificationToaster";
 import { cn } from "../utils/cn";
 
-const ROLE_LABEL = { admin: "Admin", super_admin: "Super Admin" };
+const ROLE_LABEL = { user: "Customer", worker: "Worker", admin: "Admin", super_admin: "Super Admin" };
 
 function initials(name) {
   if (!name) return "?";
@@ -37,16 +37,17 @@ function AdminPanelLayout({ sections, footerNote }) {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [active.id]);
 
-  const select = (id) => navigate({ hash: `#${id}` });
+  const select = (section) =>
+    section.to ? navigate(section.to) : navigate({ hash: `#${section.id}` });
   const headerOffset = "var(--header-h, 64px)";
 
   const NavButton = ({ section, pill }) => {
     const Icon = section.icon;
-    const isActive = section.id === active.id;
+    const isActive = !section.to && section.id === active.id;
     return (
       <button
         type="button"
-        onClick={() => select(section.id)}
+        onClick={() => select(section)}
         aria-current={isActive ? "page" : undefined}
         className={cn(
           "flex items-center gap-2.5 font-medium transition",
@@ -54,12 +55,15 @@ function AdminPanelLayout({ sections, footerNote }) {
             ? "shrink-0 rounded-full px-3.5 py-2 text-sm"
             : "w-full rounded-xl px-3 py-2.5 text-left text-sm",
           isActive
-            ? "bg-navy-800 text-white shadow-soft"
+            ? "bg-gradient-to-r from-orange-500 to-orange-400 text-white shadow-glow"
             : "text-slate-600 hover:bg-slate-100 hover:text-navy-800"
         )}
       >
-        {Icon && <Icon className={cn("shrink-0 text-base", isActive ? "text-orange-400" : "text-slate-400")} />}
+        {Icon && <Icon className={cn("shrink-0 text-lg", isActive ? "text-white" : "text-slate-400")} />}
         <span className="whitespace-nowrap">{section.label}</span>
+        {section.badge ? (
+          <span className="ml-auto rounded-full bg-white/90 px-1.5 text-[10px] font-bold text-orange-600">{section.badge}</span>
+        ) : null}
       </button>
     );
   };
@@ -89,13 +93,13 @@ function AdminPanelLayout({ sections, footerNote }) {
               maxHeight: `calc(100dvh - ${headerOffset} - 3rem)`,
             }}
           >
-            <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+            <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-br from-navy-800 to-navy-600 p-3 shadow-card">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-500 text-sm font-bold text-white">
                 {initials(user?.name)}
               </span>
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-navy-800">{user?.name}</p>
-                <p className="text-xs text-slate-500">{ROLE_LABEL[user?.role] || user?.role}</p>
+                <p className="truncate text-sm font-semibold text-white">{user?.name}</p>
+                <p className="text-xs text-navy-200">{ROLE_LABEL[user?.role] || user?.role}</p>
               </div>
             </div>
 
