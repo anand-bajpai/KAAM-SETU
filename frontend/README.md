@@ -1,32 +1,39 @@
 # KaamSetu — Frontend
 
-Production-ready landing page built with React 19, Vite, Tailwind CSS, and Framer Motion.
+React 19 + Vite + Tailwind CSS web app for KaamSetu: landing page, authentication, worker
+discovery, booking, payments, dashboards for all four roles, notifications and account
+management. Talks to the backend in `../backend` over REST + Socket.IO.
 
 ## Stack
 
-- **React 19** + **Vite** — fast dev server, optimized production build
-- **Tailwind CSS** — utility-first styling with a custom navy/orange design system
-- **Framer Motion** — scroll reveals, hover micro-interactions, counters
-- **React Router** — routing shell ready for future pages (Dashboard, Auth, Worker Profile)
-- **React Hook Form** — the hero search bar (and future forms)
-- **Axios** — centralized API client with interceptors, ready for backend integration
-- **React Icons** — Feather + Game icon sets used throughout
-- **React Helmet Async** — per-page SEO meta tags
+- **React 19** + **Vite**, **React Router 7** (routes are code-split with `React.lazy`)
+- **Tailwind CSS** — navy/orange design system
+- **Framer Motion** — landing-page animation
+- **Axios** — one shared client (`src/services/api.js`) that attaches the JWT
+- **Socket.IO client** — real-time notifications
+- **React Hook Form**, **React Icons**, **React Helmet Async**
 
 ## Getting Started
 
 ```bash
-npm install --legacy-peer-deps
+npm install
 npm run dev       # http://localhost:5173
 npm run build     # production build to dist/
 npm run preview   # preview the production build locally
+npm run lint      # ESLint 9 (flat config: eslint.config.js)
 ```
 
-> **Why `--legacy-peer-deps`?** `react-helmet-async@2.0.5` declares a peer dependency on React
-> ≤18. It works correctly with React 19 in practice; the flag just silences npm's peer-resolution
-> warning until the package publishes an updated peer range.
+> `frontend/.npmrc` sets `legacy-peer-deps=true`, so a plain `npm install` / `npm ci` works
+> (some dependencies have not yet published React 19 peer ranges).
 
-Copy `.env.example` to `.env` and fill in values before connecting to a real backend:
+Environment variables (`.env`, see `.env.example`):
+
+| Variable | Purpose |
+|---|---|
+| `VITE_API_BASE_URL` | Backend API base, including `/api/v1` (default `http://localhost:5000/api/v1`) |
+| `VITE_SOCKET_URL` | Socket.IO origin (optional; derived from the API URL) |
+
+Copy the example file first:
 
 ```bash
 cp .env.example .env
@@ -51,7 +58,16 @@ src/
 ├── layouts/
 │   └── MainLayout.jsx      # Navbar + <Outlet /> + Footer shell for all routed pages
 ├── pages/
-│   └── Home/Home.jsx       # Composes every landing page section + SEO <Helmet>
+│   ├── Home/               # Landing page (composes every section in src/sections)
+│   ├── Auth/               # Login (email/phone), register, verify email, reset/change password
+│   ├── Account/            # Profile (+photo), settings
+│   ├── Workers/            # Search, public worker profile (/workers/:id)
+│   ├── Services/           # Public service catalog
+│   ├── Bookings/           # Booking details (/bookings/:id)
+│   ├── Dashboard/          # User / worker / admin / super-admin dashboards, complaints, admin bookings
+│   ├── Notifications/      # Full notification history
+│   ├── Legal/              # About, contact, terms, privacy, refund, worker agreement
+│   └── NotFound.jsx        # 404
 ├── sections/         # One file per landing page section (Hero, Categories, FAQ, etc.)
 ├── services/
 │   └── api.js        # Axios instance with auth-token interceptor, ready for real endpoints

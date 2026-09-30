@@ -94,6 +94,12 @@ const paymentSchema = new mongoose.Schema(
       enum: COMMISSION_STATUSES,
       default: "not_applicable",
     },
+
+    // ---- worker payout claim ----
+    // Set (atomically, only while null) when this ONLINE payment's workerAmount
+    // is included in a WorkerPayout. Missing on legacy documents, which
+    // `{ payout: null }` queries match — so this is backward compatible.
+    payout: { type: mongoose.Schema.Types.ObjectId, ref: "WorkerPayout", default: null, index: true },
   },
   { timestamps: true }
 );

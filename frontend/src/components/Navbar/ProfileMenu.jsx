@@ -13,6 +13,7 @@ import {
   FiPieChart,
   FiTool,
   FiAlertCircle,
+  FiBell,
   FiSettings,
   FiLock,
   FiLogOut,
@@ -145,9 +146,11 @@ function ProfileMenu({ variant = "light" }) {
       </button>
 
       {open && (
+        // PHASE 14F — same viewport-capped width fix as NotificationBell,
+        // so this dropdown never clips off-screen on narrow phones.
         <div
           role="menu"
-          className="absolute right-0 z-50 mt-2 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+          className="absolute right-0 z-50 mt-2 w-[min(18rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
         >
           <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
             <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-orange-500 text-sm font-semibold text-white">
@@ -178,6 +181,15 @@ function ProfileMenu({ variant = "light" }) {
           </div>
 
           <div className="border-t border-slate-100 py-1">
+            <Link
+              to="/notifications"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-50"
+            >
+              <FiBell className="text-slate-400" />
+              Notifications
+            </Link>
             <Link
               to="/account/settings"
               role="menuitem"

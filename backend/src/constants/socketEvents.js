@@ -33,6 +33,7 @@ export const SOCKET_EVENTS = {
   // Phase 5B-3 — cash commission settlement. Same notification/socket
   // pipeline as every other event above — no new real-time architecture.
   COMMISSION_SETTLED: "commission:settled",
+  PAYOUT_COMPLETED: "payout:completed",
 
   // Phase 7 — reviews & ratings. Same pipeline again (services/notification.service.js).
   REVIEW_RECEIVED: "review:received",
@@ -83,6 +84,7 @@ export const NOTIFICATION_TYPES = {
   PAYMENT_CASH_COLLECTED: "payment_cash_collected",
 
   COMMISSION_SETTLED: "commission_settled",
+  PAYOUT_COMPLETED: "payout_completed",
 
   REVIEW_RECEIVED: "review_received",
 

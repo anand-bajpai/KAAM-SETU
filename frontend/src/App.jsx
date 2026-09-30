@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 import MainLayout from "./layouts/MainLayout";
@@ -6,28 +7,34 @@ import { AuthProvider } from "./context/AuthContext";
 import { SocketProvider } from "./context/SocketContext";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 
-import Login from "./pages/Auth/Login";
-import Register from "./pages/Auth/Register";
-import RegisterWorker from "./pages/Auth/RegisterWorker";
-import Unauthorized from "./pages/Auth/Unauthorized";
-import VerifyEmail from "./pages/Auth/VerifyEmail";
-import ForgotPassword from "./pages/Auth/ForgotPassword";
-import ResetPassword from "./pages/Auth/ResetPassword";
-import ChangePassword from "./pages/Auth/ChangePassword";
-import Profile from "./pages/Account/Profile";
-import Settings from "./pages/Account/Settings";
-
-import WorkerSearch from "./pages/Workers/WorkerSearch";
-import ServiceCatalog from "./pages/Services/ServiceCatalog";
-import UserDashboard from "./pages/Dashboard/UserDashboard";
-import WorkerDashboard from "./pages/Dashboard/WorkerDashboard";
-import AdminDashboard from "./pages/Dashboard/AdminDashboard";
-import SuperAdminDashboard from "./pages/Dashboard/SuperAdminDashboard";
-import AdminBookings from "./pages/Dashboard/AdminBookings";
-import AdminBookingDetails from "./pages/Dashboard/AdminBookingDetails";
-import MyComplaints from "./pages/Dashboard/MyComplaints";
-import ComplaintDetails from "./pages/Dashboard/ComplaintDetails";
-import AdminComplaints from "./pages/Dashboard/AdminComplaints";
+// Route-level code splitting: each page is its own chunk, loaded on first visit.
+// (Home stays eager so the landing page paints without an extra round trip.)
+const Login = lazy(() => import("./pages/Auth/Login"));
+const Register = lazy(() => import("./pages/Auth/Register"));
+const RegisterWorker = lazy(() => import("./pages/Auth/RegisterWorker"));
+const Unauthorized = lazy(() => import("./pages/Auth/Unauthorized"));
+const VerifyEmail = lazy(() => import("./pages/Auth/VerifyEmail"));
+const ForgotPassword = lazy(() => import("./pages/Auth/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/Auth/ResetPassword"));
+const ChangePassword = lazy(() => import("./pages/Auth/ChangePassword"));
+const Profile = lazy(() => import("./pages/Account/Profile"));
+const Settings = lazy(() => import("./pages/Account/Settings"));
+const WorkerSearch = lazy(() => import("./pages/Workers/WorkerSearch"));
+const ServiceCatalog = lazy(() => import("./pages/Services/ServiceCatalog"));
+const UserDashboard = lazy(() => import("./pages/Dashboard/UserDashboard"));
+const WorkerDashboard = lazy(() => import("./pages/Dashboard/WorkerDashboard"));
+const AdminDashboard = lazy(() => import("./pages/Dashboard/AdminDashboard"));
+const SuperAdminDashboard = lazy(() => import("./pages/Dashboard/SuperAdminDashboard"));
+const AdminBookings = lazy(() => import("./pages/Dashboard/AdminBookings"));
+const AdminBookingDetails = lazy(() => import("./pages/Dashboard/AdminBookingDetails"));
+const MyComplaints = lazy(() => import("./pages/Dashboard/MyComplaints"));
+const ComplaintDetails = lazy(() => import("./pages/Dashboard/ComplaintDetails"));
+const AdminComplaints = lazy(() => import("./pages/Dashboard/AdminComplaints"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const Notifications = lazy(() => import("./pages/Notifications/Notifications"));
+const BookingDetails = lazy(() => import("./pages/Bookings/BookingDetails"));
+const WorkerPublicProfile = lazy(() => import("./pages/Workers/WorkerPublicProfile"));
+const LegalPage = lazy(() => import("./pages/Legal/LegalPage"));
 
 function App() {
   return (
@@ -175,7 +182,42 @@ function App() {
                 }
               />
 
-              {/* Future routes (Worker Profile, Booking flow, etc.) plug in here */}
+
+              {/* Static information pages (footer links) */}
+              <Route path="/about" element={<LegalPage page="about" />} />
+              <Route path="/contact" element={<LegalPage page="contact" />} />
+              <Route path="/terms" element={<LegalPage page="terms" />} />
+              <Route path="/privacy" element={<LegalPage page="privacy" />} />
+              <Route path="/refund-policy" element={<LegalPage page="refund" />} />
+              <Route path="/worker-agreement" element={<LegalPage page="worker-agreement" />} />
+
+              {/* Public worker profile (shareable link). "/workers/search" is a
+                  static segment, so it always wins over ":workerId". */}
+              <Route path="/workers/:workerId" element={<WorkerPublicProfile />} />
+
+              {/* Notification history (bell shows only the newest 20) */}
+              <Route
+                path="/notifications"
+                element={
+                  <ProtectedRoute>
+                    <Notifications />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Booking detail for the customer / worker that owns it.
+                  Ownership is enforced by GET /bookings/:id on the server. */}
+              <Route
+                path="/bookings/:bookingId"
+                element={
+                  <ProtectedRoute roles={["user", "worker"]}>
+                    <BookingDetails />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Catch-all */}
+              <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>
           </SocketProvider>

@@ -2,81 +2,104 @@
 
 **Har Kaam Ke Liye, Sahi Insaan Se Jude.**
 
-India's most trusted workforce platform — connecting customers with verified electricians,
-plumbers, masons, carpenters, painters, AC technicians, CCTV installers, contractors, interior
-designers and more.
+A marketplace that connects customers with verified electricians, plumbers, carpenters,
+painters, AC technicians and other skilled workers — with booking, payments, commission
+settlement, reviews, complaints and admin tooling.
 
 ```
 KaamSetu/
-├── frontend/   → React 19 + Vite + Tailwind landing page (see frontend/README.md)
-└── backend/    → Express + MongoDB API (see backend/README.md)
+├── frontend/   React 19 + Vite + Tailwind web app        (see frontend/README.md)
+├── backend/    Express + MongoDB API (+ Redis/BullMQ)     (see backend/README.md)
+└── docs/phases/  Build history: per-phase reports, test plans, audits
 ```
 
-## Current state
+## What is in the box
 
-This is the integrated, up-to-date snapshot of both halves of the project:
+**Backend** — JWT auth with 4 roles (user / worker / admin / super_admin), email OTP
+verification, password reset, email **or phone** login, worker discovery + smart matching,
+booking lifecycle, cash + Razorpay payments (webhook signature verified), commission,
+earnings and settlements, reviews, complaints, admin dashboards and financial reports,
+audit logs, Socket.IO real-time notifications, optional Redis cache and BullMQ queues
+(email / notification / cleanup), security middleware (Helmet, CORS, rate limits,
+sanitisation), profile-photo upload via Cloudinary.
 
-- **`frontend/`** — the public landing page (React 19 + Vite + Tailwind + Framer Motion),
-  with an Axios API client and Socket.IO client already wired up and ready to point at a
-  running backend (`VITE_API_BASE_URL` / `VITE_SOCKET_URL`, see `frontend/.env.example`).
-  Dashboard/auth/booking *pages* for the frontend are not part of this snapshot yet — the
-  backend they'd talk to is fully built (see below).
+**Frontend** — landing page, register/login (customer + worker), worker search and public
+worker profiles, service catalog, role-based dashboards (customer, worker, admin, super
+admin), booking details, complaints, notifications page, profile/settings, static
+info + legal pages, 404 page. Routes are code-split.
 
-- **`backend/`** — a complete, production-hardened Express + MongoDB API. Unlike the
-  frontend, this side of the project has moved well past a "skeleton": it now includes —
+## Quick start
 
-  - JWT authentication, RBAC (user / worker / admin / super_admin), OTP email
-    verification, password reset
-  - Worker discovery, booking lifecycle, reviews, complaints, admin dashboards
-  - Payments (cash + Razorpay, with webhook signature verification), commission,
-    settlements
-  - Audit logging, structured logging, request IDs, security middleware
-    (Helmet/CORS/rate-limiting/sanitization)
-  - Real-time notifications over Socket.IO (JWT-authenticated)
-  - **Redis-backed caching** for read-heavy public endpoints (services, categories,
-    public worker listings), with graceful degradation — the app runs identically
-    whether or not Redis is configured
-  - **BullMQ background job queue** for outbound email (OTP verification, password
-    reset), so the HTTP request never waits on SMTP — with automatic retry/backoff and
-    an inline fallback if Redis/the queue is ever unavailable
-  - A full automated test suite (217 tests) plus a separate, opt-in integration suite
-    that verifies the Redis/queue code against a real Redis instance when one is
-    available
+Prerequisites: Node.js 18.18+ (20 recommended), a MongoDB instance (local or Atlas).
+Redis is optional.
 
-  See `backend/README.md` and the `backend/PHASE_*.md` files for the detailed history of
-  how each piece was built and verified.
-
-## Quick Start
-
-### 1. Backend (API)
+### 1. Backend
 
 ```bash
 cd backend
-cp .env.example .env             # fill in MONGO_URI, JWT_SECRET at minimum
+cp .env.example .env        # set MONGO_URI and JWT_SECRET at minimum
 npm install
-npm run dev                      # http://localhost:5000
+npm run seed:admin          # optional: creates the first super admin (see .env.example)
+npm run dev                 # http://localhost:5000  (health: /api/v1/health)
 ```
 
-The backend runs and serves `/api/v1` even without MongoDB or Redis configured — it logs a
-warning and degrades gracefully (no cache, no background email queue, emails send inline)
-rather than failing to start. See `backend/.env.example` for every variable it reads,
-including the optional `REDIS_URL` (caching + email queue) and Razorpay/SMTP/Cloudinary
-credentials.
+Generate a JWT secret with
+`node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`.
 
-### 2. Frontend (landing page)
+Everything else (SMTP, Razorpay, Cloudinary, Redis) is optional — the API still boots and
+each feature is simply unavailable until its credentials are set.
+
+### 2. Frontend
 
 ```bash
 cd frontend
-npm install --legacy-peer-deps   # react-helmet-async hasn't published official React 19 peer support yet
-npm run dev                      # http://localhost:5173
+cp .env.example .env        # VITE_API_BASE_URL defaults to http://localhost:5000/api/v1
+npm install
+npm run dev                 # http://localhost:5173
 ```
 
-By default the frontend talks to `http://localhost:5000/api/v1` — set `VITE_API_BASE_URL`
-(and `VITE_SOCKET_URL` if different) in `frontend/.env` to point it elsewhere.
+### 3. Tests and build
+
+```bash
+cd backend  && npm test           # unit tests (node --test)
+cd frontend && npm run build      # production build -> frontend/dist
+```
+
+`backend/npm run test:integration` needs a live MongoDB/Redis and is opt-in.
+GitHub Actions (`.github/workflows/ci.yml`) runs the backend tests and the frontend build
+on every push and pull request.
 
 ## Deployment
 
-The backend is set up for Render (`backend/render.yaml`) — see `backend/PHASE_11A_DEPLOYMENT.md`
-for the deployment readiness notes. The frontend has no deployment configuration yet; it's a
-standard Vite static build (`npm run build` → `frontend/dist`) that can be deployed to any
-static host once ready.
+| Part | Target | Config |
+|---|---|---|
+| Backend | Render Web Service | `backend/render.yaml` (health check `/api/v1/health/ready`) |
+| Frontend | Vercel / any static host | `frontend/vercel.json` (SPA rewrite), build `npm run build` |
+| Database | MongoDB Atlas | `MONGO_URI` |
+| Cache / queues | Redis (optional) | `REDIS_URL` — required only if you run more than one backend instance |
+
+Production checklist:
+
+1. Backend env: `NODE_ENV=production`, `MONGO_URI`, `JWT_SECRET` (32+ chars), `CLIENT_URL` and
+   `CORS_ORIGIN` = your real frontend origin, `TRUST_PROXY=1` behind Render.
+2. Frontend env: `VITE_API_BASE_URL=https://<your-backend>/api/v1`
+   (and `VITE_SOCKET_URL` if the socket origin differs).
+3. Razorpay: start with **test** keys; set the webhook URL to
+   `https://<your-backend>/api/v1/payments/webhook` and `RAZORPAY_WEBHOOK_SECRET`.
+4. SMTP credentials for verification / reset emails; Cloudinary for profile photos.
+5. Run `npm run seed:admin` once against the production database.
+
+## Status and known gaps
+
+Feature-complete for an MVP, with an extensive unit-test suite. **What has not yet been
+verified end-to-end** is anything that needs live infrastructure: the full booking →
+payment → commission → settlement flow against a real MongoDB, Razorpay test mode,
+real SMTP email delivery and Cloudinary upload. Those are the first things to do after
+deploying to a staging environment (see `docs/phases/PHASE_14*` for the exact checklists).
+
+Not built yet: SMS/phone OTP verification (phone is stored and usable for login, but not
+verified), the AI features advertised on the landing page (recommendation is rule-based;
+cost estimation and voice search do not exist), and frontend tests.
+
+The legal pages (`frontend/src/pages/Legal/legalContent.js`) are templates — have them
+reviewed by a lawyer before launch.

@@ -5,6 +5,8 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    /* Locked navbar (+ banner) height, so #anchor jumps don't hide under it */
+    scroll-padding-top: calc(var(--header-h, 72px) + 8px);
   }
 
   body {
@@ -65,6 +67,21 @@
   .btn-ghost {
     @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5
       font-display font-medium text-navy-700 transition-colors duration-200 hover:bg-navy-50;
+  }
+
+  /* One vertical rhythm for every landing section (was py-20/py-28 everywhere). */
+  .section-y {
+    @apply py-10 sm:py-14 lg:py-16;
+  }
+
+  /* Phone: horizontal swipe row; tablet+: normal grid (saves a lot of scrolling). */
+  .swipe-row {
+    @apply -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2
+      [scrollbar-width:none] [&::-webkit-scrollbar]:hidden
+      sm:mx-0 sm:grid sm:snap-none sm:overflow-visible sm:px-0 sm:pb-0;
+  }
+  .swipe-row > * {
+    @apply w-[80%] shrink-0 snap-start sm:w-auto;
   }
 
   .section-eyebrow {

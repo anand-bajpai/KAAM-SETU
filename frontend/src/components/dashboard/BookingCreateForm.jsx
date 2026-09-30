@@ -1,9 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { CATEGORIES } from "../../constants";
+import { useBookableCategories } from "../../hooks/useBookableCategories";
 import * as bookingService from "../../services/bookingService";
 
-const BOOKABLE_CATEGORIES = CATEGORIES.filter((c) => c.id !== "more");
 
 /**
  * Lets a customer create a booking. workerId is intentionally left out
@@ -22,6 +21,7 @@ const BOOKABLE_CATEGORIES = CATEGORIES.filter((c) => c.id !== "more");
 function BookingCreateForm({ onCreated }) {
   const routerLocation = useLocation();
   const preset = routerLocation.state || {};
+  const BOOKABLE_CATEGORIES = useBookableCategories();
 
   const [form, setForm] = useState({
     category: preset.presetCategory || BOOKABLE_CATEGORIES[0]?.id || "",
@@ -31,6 +31,16 @@ function BookingCreateForm({ onCreated }) {
     scheduledDate: "",
     scheduledTime: "",
   });
+
+  // If the loaded category list doesn't contain the selected one (e.g.
+  // the catalog differs from the static fallback), select the first.
+  useEffect(() => {
+    setForm((f) =>
+      BOOKABLE_CATEGORIES.some((c) => c.id === f.category)
+        ? f
+        : { ...f, category: BOOKABLE_CATEGORIES[0]?.id || "" }
+    );
+  }, [BOOKABLE_CATEGORIES]);
   const [selectedWorkerId, setSelectedWorkerId] = useState(preset.presetWorkerId || "");
   const [eligibleWorkers, setEligibleWorkers] = useState(null);
   const [loadingWorkers, setLoadingWorkers] = useState(false);

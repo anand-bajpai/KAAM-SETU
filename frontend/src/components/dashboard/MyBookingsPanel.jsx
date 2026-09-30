@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import * as bookingService from "../../services/bookingService";
 import * as reviewService from "../../services/reviewService";
 import { useSocket } from "../../context/SocketContext";
@@ -128,6 +129,10 @@ function MyBookingsPanel({ refreshKey }) {
                   >
                     {BOOKING_STATUS_LABEL[b.status] || b.status}
                   </span>
+
+                  <Link to={`/bookings/${b._id}`} className="text-xs font-medium text-slate-600 underline">
+                    View details
+                  </Link>
 
                   {canCancel && (
                     <button

@@ -5,6 +5,15 @@ import {
   listSettlementHistory,
   listDueCommissions,
 } from "../controllers/settlement.controller.js";
+import {
+  adminListBalances,
+  adminCreatePayout,
+  adminCompletePayout,
+  adminCancelPayout,
+  adminListPayouts,
+  adminGetPayout,
+  adminExportPayouts,
+} from "../controllers/payout.controller.js";
 
 /**
  * ============================================================
@@ -51,5 +60,17 @@ router.post(
   requirePermission("manage_settlements"),
   settleCommission
 );
+
+// ---- worker payouts (online earnings owed TO workers) ----
+const payoutGuard = [protect, authorize("admin"), requirePermission("manage_settlements")];
+
+// Static paths are declared before "/payouts/:id".
+router.get("/payouts/balances", ...payoutGuard, adminListBalances);
+router.get("/payouts/export", ...payoutGuard, adminExportPayouts);
+router.get("/payouts", ...payoutGuard, adminListPayouts);
+router.post("/payouts", ...payoutGuard, adminCreatePayout);
+router.get("/payouts/:id", ...payoutGuard, adminGetPayout);
+router.patch("/payouts/:id/complete", ...payoutGuard, adminCompletePayout);
+router.patch("/payouts/:id/cancel", ...payoutGuard, adminCancelPayout);
 
 export default router;

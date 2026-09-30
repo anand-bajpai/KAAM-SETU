@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import PasswordInput from "../../components/common/PasswordInput";
+import { useBookableCategories } from "../../hooks/useBookableCategories";
 
 function RegisterWorker() {
+  const bookableCategories = useBookableCategories();
   const { registerAsWorker } = useAuth();
   const navigate = useNavigate();
 
@@ -123,6 +125,9 @@ function RegisterWorker() {
             onChange={handleChange}
             className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-slate-500"
           />
+          <p className="mt-1 text-xs text-slate-500">
+            Available: {bookableCategories.map((c) => c.name).join(", ")}
+          </p>
         </div>
 
         <div>

@@ -10,6 +10,7 @@ import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "../constants/auditActions.j
 import logger from "../utils/logger.js";
 import * as cacheService from "../services/cacheService.js";
 import { TTL, CacheKeys } from "../constants/cacheKeys.js";
+import { resolveCategories } from "../services/categoryResolver.service.js";
 
 /**
  * PHASE 13A — GET /api/v1/workers/public is the only worker-discovery
@@ -563,7 +564,15 @@ export async function updateMyProfile(req, res, next) {
         if (!Array.isArray(req.body[field])) {
           return res.status(400).json({ success: false, message: `${field} must be an array` });
         }
-        worker.workerProfile[field] = req.body[field].map((item) => String(item).trim());
+        if (field === "categories") {
+          const categoryResult = await resolveCategories(req.body.categories);
+          if (!categoryResult.ok) {
+            return res.status(400).json({ success: false, message: categoryResult.message });
+          }
+          worker.workerProfile.categories = categoryResult.categories;
+        } else {
+          worker.workerProfile[field] = req.body[field].map((item) => String(item).trim());
+        }
       } else if (field === "experience") {
         worker.workerProfile.experience = Number(req.body.experience) || 0;
       } else {

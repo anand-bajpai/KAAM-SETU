@@ -1,14 +1,30 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import {
+  FiAlertCircle,
+  FiCalendar,
+  FiCreditCard,
+  FiGrid,
+  FiLayers,
+  FiPieChart,
+  FiSend,
+  FiUserPlus,
+  FiUsers,
+} from "react-icons/fi";
 import * as authService from "../../services/authService";
-import DashboardShell from "./DashboardShell";
+import AdminPanelLayout from "../../layouts/AdminPanelLayout";
 import OperationalDashboardPanel from "../../components/dashboard/OperationalDashboardPanel";
 import WorkerManagementPanel from "../../components/dashboard/WorkerManagementPanel";
 import BookingManagementPanel from "../../components/dashboard/BookingManagementPanel";
 import SettlementPanel from "../../components/dashboard/SettlementPanel";
+import WorkerPayoutsPanel from "../../components/dashboard/WorkerPayoutsPanel";
 import FinancialDashboardPanel from "../../components/dashboard/FinancialDashboardPanel";
 import AdminServiceManagement from "../../components/dashboard/AdminServiceManagement";
 import PasswordInput from "../../components/common/PasswordInput";
+import { CtaCard, Panel } from "../../components/dashboard/ui";
+
+const inputCls =
+  "w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-navy-500";
+const labelCls = "mb-1 block text-xs font-semibold text-slate-600";
 
 const ALL_PERMISSIONS = [
   "manage_users",
@@ -74,69 +90,55 @@ function SuperAdminDashboard() {
     }
   };
 
-  return (
-    <DashboardShell title="Super Admin dashboard">
-      {/* PHASE 9D — global operational dashboard + analytics */}
-      <h2 className="mb-3 text-lg font-semibold text-slate-900">Operational overview</h2>
-      <p className="mb-4 text-sm text-slate-500">
-        Platform-wide — every city, regardless of admin city scope.
-      </p>
-      <OperationalDashboardPanel />
-
-      <h2 className="mb-4 mt-12 text-lg font-semibold text-slate-900" id="create-admin">
-        Create an admin account
-      </h2>
-
-      <form onSubmit={handleSubmit} className="max-w-lg space-y-4">
+  const createAdminForm = (
+    <Panel title="New admin account" subtitle="Creates a city-scoped admin with only the permissions you pick." className="max-w-3xl">
+      <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Full name</label>
-          <input
-            name="name"
-            required
-            value={form.name}
-            onChange={handleChange}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-slate-500"
-          />
+          <label className={labelCls}>Full name</label>
+          <input name="name" required value={form.name} onChange={handleChange} className={inputCls} />
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Email</label>
-          <input
-            type="email"
-            name="email"
-            required
-            value={form.email}
-            onChange={handleChange}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-slate-500"
-          />
+          <label className={labelCls}>Email</label>
+          <input type="email" name="email" required value={form.email} onChange={handleChange} className={inputCls} />
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Temporary password</label>
-          <PasswordInput
-            name="password"
-            required
-            minLength={8}
-            value={form.password}
-            onChange={handleChange}
-          />
+          <label className={labelCls}>Temporary password</label>
+          <PasswordInput name="password" required minLength={8} value={form.password} onChange={handleChange} />
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">
-            Managed cities (comma-separated)
-          </label>
+          <label className={labelCls}>Managed cities (comma-separated)</label>
           <input
             name="managedCitiesInput"
             placeholder="Noida, Ghaziabad"
             value={form.managedCitiesInput}
             onChange={handleChange}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-slate-500"
+            className={inputCls}
           />
         </div>
 
-        <div>
-          <label className="mb-2 block text-sm font-medium text-slate-700">Permissions</label>
+        <div className="sm:col-span-2">
+          <div className="mb-2 flex items-center justify-between">
+            <label className="text-xs font-semibold text-slate-600">Permissions</label>
+            <div className="flex gap-3 text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, permissions: [...ALL_PERMISSIONS] }))}
+                className="text-navy-600 hover:underline"
+              >
+                Select all
+              </button>
+              <button
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, permissions: [] }))}
+                className="text-slate-500 hover:underline"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
           <div className="flex flex-wrap gap-2">
             {ALL_PERMISSIONS.map((permission) => {
               const active = form.permissions.includes(permission);
@@ -145,106 +147,142 @@ function SuperAdminDashboard() {
                   type="button"
                   key={permission}
                   onClick={() => togglePermission(permission)}
-                  className={`rounded-full border px-3 py-1 text-sm transition ${
+                  aria-pressed={active}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-medium capitalize transition ${
                     active
-                      ? "border-slate-900 bg-slate-900 text-white"
-                      : "border-slate-300 text-slate-600 hover:border-slate-400"
+                      ? "border-navy-800 bg-navy-800 text-white"
+                      : "border-slate-300 text-slate-600 hover:border-navy-300"
                   }`}
                 >
-                  {permission}
+                  {permission.replace(/_/g, " ")}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {message && (
-          <p className={`text-sm ${message.type === "success" ? "text-green-600" : "text-red-600"}`}>
-            {message.text}
-          </p>
-        )}
-
-        <button
-          type="submit"
-          disabled={submitting}
-          className="rounded-lg bg-slate-900 px-4 py-2 font-medium text-white transition hover:bg-slate-800 disabled:opacity-60"
-        >
-          {submitting ? "Creating…" : "Create admin"}
-        </button>
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded-full bg-orange-500 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-600 disabled:opacity-60"
+          >
+            {submitting ? "Creating…" : "Create admin"}
+          </button>
+          {message && (
+            <p className={`text-sm ${message.type === "success" ? "text-emerald-600" : "text-red-600"}`}>{message.text}</p>
+          )}
+        </div>
       </form>
-
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="workers">
-        Worker management
-      </h2>
-      <p className="mb-4 text-sm text-slate-500">
-        Global access — every worker across every city, regardless of admin city scope.
-      </p>
-
-      <WorkerManagementPanel />
-
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900">Bookings</h2>
-      <p className="mb-4 text-sm text-slate-500">
-        Platform-wide — every booking across every city, with live status/city filters and summary stats.
-      </p>
-      <BookingManagementPanel />
-
-      <div className="mb-4 mt-3">
-        <Link
-          to="/admin/bookings"
-          className="inline-block rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          Open booking operations →
-        </Link>
-        <p className="mt-2 text-xs text-slate-500">
-          Search, paginate, and act on any booking platform-wide — find/assign/reassign a worker, or
-          cancel a booking.
-        </p>
-      </div>
-
-
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="settlements">
-        Cash commission settlement
-      </h2>
-      <p className="mb-4 text-sm text-slate-500">
-        Platform-wide — every cash payment's commission across every city. Settle outstanding
-        commission and review the full settlement history.
-      </p>
-      <SettlementPanel />
-
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="financial">
-        Financial overview
-      </h2>
-      <p className="mb-4 text-sm text-slate-500">
-        Platform-wide financial reports across every city.
-      </p>
-      <FinancialDashboardPanel />
-
-      <h2 className="mb-3 mt-12 text-lg font-semibold text-slate-900" id="services">
-        Services &amp; categories
-      </h2>
-      <p className="mb-4 text-sm text-slate-500">
-        Platform-wide catalog — super_admin always has full access regardless of permissions.
-      </p>
-      <AdminServiceManagement />
-
-      {/* PHASE 9C — complaint + dispute management */}
-      <div className="mb-4 mt-12">
-        <h2 className="mb-3 text-lg font-semibold text-slate-900">Complaints & disputes</h2>
-        <p className="mb-4 text-sm text-slate-500">
-          Platform-wide — every complaint across every city, regardless of admin city scope.
-        </p>
-        <Link
-          to="/admin/complaints"
-          className="inline-block rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          Open complaint operations →
-        </Link>
-        <p className="mt-2 text-xs text-slate-500">
-          Review, assign, prioritize, and resolve customer/worker complaints.
-        </p>
-      </div>
-    </DashboardShell>
+    </Panel>
   );
+
+  const sections = [
+    {
+      id: "overview",
+      label: "Overview",
+      icon: FiGrid,
+      description: "Platform-wide analytics across every city.",
+      render: () => <OperationalDashboardPanel />,
+    },
+    {
+      id: "bookings",
+      label: "Bookings",
+      icon: FiCalendar,
+      description: "Every booking across every city, with live status and city filters.",
+      render: () => (
+        <div className="space-y-4">
+          <Panel>
+            <BookingManagementPanel />
+          </Panel>
+          <CtaCard
+            to="/admin/bookings"
+            title="Booking operations"
+            text="Search, paginate and act on any booking — assign or reassign a worker, or cancel."
+            cta="Open booking operations"
+          />
+        </div>
+      ),
+    },
+    {
+      id: "workers",
+      label: "Workers",
+      icon: FiUsers,
+      description: "Every worker across every city, regardless of admin city scope.",
+      render: () => (
+        <Panel>
+          <WorkerManagementPanel />
+        </Panel>
+      ),
+    },
+    {
+      id: "complaints",
+      label: "Complaints",
+      icon: FiAlertCircle,
+      description: "Every complaint across every city.",
+      render: () => (
+        <CtaCard
+          to="/admin/complaints"
+          title="Complaint operations"
+          text="Review, assign, prioritize and resolve customer / worker complaints and disputes."
+          cta="Open complaint operations"
+        />
+      ),
+    },
+    {
+      id: "financial",
+      label: "Financial",
+      icon: FiPieChart,
+      description: "Platform-wide financial reports across every city.",
+      render: () => (
+        <Panel>
+          <FinancialDashboardPanel />
+        </Panel>
+      ),
+    },
+    {
+      id: "settlements",
+      label: "Settlements",
+      icon: FiCreditCard,
+      description: "Settle outstanding cash commission and review the full history.",
+      render: () => (
+        <Panel>
+          <SettlementPanel />
+        </Panel>
+      ),
+    },
+    {
+      id: "worker-payouts",
+      label: "Payouts",
+      icon: FiSend,
+      description: "Pay workers their net online earnings. Every step is audit-logged.",
+      render: () => (
+        <Panel>
+          <WorkerPayoutsPanel />
+        </Panel>
+      ),
+    },
+    {
+      id: "services",
+      label: "Services",
+      icon: FiLayers,
+      description: "Platform-wide catalog — super admin always has full access.",
+      render: () => (
+        <Panel>
+          <AdminServiceManagement />
+        </Panel>
+      ),
+    },
+    {
+      id: "create-admin",
+      label: "Admins",
+      icon: FiUserPlus,
+      description: "Create admin / staff accounts and scope them by city and permission.",
+      render: () => createAdminForm,
+    },
+  ];
+
+  return <AdminPanelLayout sections={sections} />;
 }
 
 export default SuperAdminDashboard;

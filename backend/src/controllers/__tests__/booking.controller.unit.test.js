@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import Booking from "../../models/Booking.js";
 import User from "../../models/User.js";
 import Notification from "../../models/Notification.js";
+import Category from "../../models/Category.js";
 import queueService from "../../services/queueService.js";
 import {
   createBooking,
@@ -80,6 +81,17 @@ function fakeUser(overrides = {}) {
   };
 }
 
+function fakeAdmin({ permissions = ["manage_bookings"], managedCities = ["Noida"], ...rest } = {}) {
+  return {
+    _id: "adminX",
+    role: "admin",
+    isActive: true,
+    adminProfile: { managedCities, permissions },
+    hasPermission: (p) => permissions.includes(p),
+    ...rest,
+  };
+}
+
 function fakeWorker(overrides = {}) {
   // workerProfile is deep-merged deliberately: spreading `...overrides`
   // after the workerProfile default (rather than before) would let a
@@ -120,6 +132,11 @@ function fakeBooking(overrides = {}) {
       return this;
     },
   };
+}
+
+/** createBooking canonicalizes category via the active Category list. */
+function mockCategories(t, list = [{ slug: "electrician", name: "Electrician" }, { slug: "ac-repair", name: "AC Repair" }]) {
+  t.mock.method(Category, "find", () => ({ select: () => ({ lean: async () => list }) }));
 }
 
 function silenceNotifications(t) {
@@ -168,6 +185,7 @@ test("createBooking: missing required fields returns 400, never touches the DB",
 });
 
 test("createBooking: a scheduledDate in the past is rejected with 400", async (t) => {
+  mockCategories(t);
   silenceNotifications(t);
   const req = {
     user: fakeUser(),
@@ -187,6 +205,7 @@ test("createBooking: a scheduledDate in the past is rejected with 400", async (t
 });
 
 test("createBooking: invalid workerId (bad ObjectId shape) returns 400", async (t) => {
+  mockCategories(t);
   const req = {
     user: fakeUser(),
     body: {
@@ -206,6 +225,7 @@ test("createBooking: invalid workerId (bad ObjectId shape) returns 400", async (
 });
 
 test("createBooking: explicit workerId that isn't approved is rejected (server re-validates, never trusts the client)", async (t) => {
+  mockCategories(t);
   t.mock.method(User, "findOne", async () => fakeWorker({ workerProfile: { verificationStatus: "under_review" } }));
   const req = {
     user: fakeUser(),
@@ -226,6 +246,7 @@ test("createBooking: explicit workerId that isn't approved is rejected (server r
 });
 
 test("createBooking: explicit workerId city mismatch is rejected", async (t) => {
+  mockCategories(t);
   t.mock.method(User, "findOne", async () => fakeWorker({ workerProfile: { city: "Pune" } }));
   const req = {
     user: fakeUser(),
@@ -246,6 +267,7 @@ test("createBooking: explicit workerId city mismatch is rejected", async (t) => 
 });
 
 test("createBooking: success with an explicit, eligible workerId — user comes from the session, never the body", async (t) => {
+  mockCategories(t);
   silenceNotifications(t);
   t.mock.method(User, "findOne", async () => fakeWorker());
   const createMock = t.mock.method(Booking, "create", async (doc) => fakeBooking(doc));
@@ -272,6 +294,7 @@ test("createBooking: success with an explicit, eligible workerId — user comes 
 });
 
 test("createBooking: auto-match picks the best eligible worker when workerId is omitted", async (t) => {
+  mockCategories(t);
   silenceNotifications(t);
   const best = fakeWorker({ _id: "bestWorker" });
   t.mock.method(User, "find", () => queryResolving([best]));
@@ -296,6 +319,7 @@ test("createBooking: auto-match picks the best eligible worker when workerId is 
 });
 
 test("createBooking: auto-match with no eligible workers returns 404", async (t) => {
+  mockCategories(t);
   t.mock.method(User, "find", () => queryResolving([]));
 
   const req = {
@@ -317,6 +341,51 @@ test("createBooking: auto-match with no eligible workers returns 404", async (t)
 // ============================================================
 // STEP 4/5 — worker access & acceptance
 // ============================================================
+
+test("createBooking: an unknown category is rejected with 400 and no booking is created", async (t) => {
+  mockCategories(t);
+  const createMock = t.mock.method(Booking, "create", async () => fakeBooking());
+
+  const req = {
+    user: fakeUser(),
+    body: { category: "astrologer", description: "x", address: "1 St", city: "Noida", scheduledDate: "2999-01-01" },
+  };
+  const res = mockRes();
+  await createBooking(req, res, mockNext());
+
+  assert.equal(res.statusCode, 400);
+  assert.match(res.body.message, /astrologer/);
+  assert.equal(createMock.mock.callCount(), 0);
+});
+
+test("createBooking: free-text category is canonicalized to the slug before it is stored", async (t) => {
+  silenceNotifications(t);
+  mockCategories(t);
+  t.mock.method(User, "findOne", async () => fakeWorker({ workerProfile: { categories: ["ac-repair"] } }));
+  let stored;
+  t.mock.method(Booking, "create", async (doc) => {
+    stored = doc;
+    return fakeBooking({ ...doc, _id: "b9" });
+  });
+
+  const req = {
+    user: fakeUser(),
+    body: {
+      workerId: "507f1f77bcf86cd799439011",
+      category: "AC Repair",
+      description: "Not cooling",
+      address: "1 St",
+      city: "Noida",
+      scheduledDate: "2999-01-01",
+    },
+  };
+  const res = mockRes();
+  await createBooking(req, res, mockNext());
+
+  assert.equal(res.statusCode, 201);
+  assert.equal(stored.category, "ac-repair");
+  await flushPromises();
+});
 
 test("acceptBooking: a worker the booking is not assigned to gets 403 (never 404 leak vs 403 confusion — this endpoint is action-only, so 403 is correct)", async (t) => {
   t.mock.method(Booking, "findById", async () => fakeBooking({ worker: "worker1", status: "pending" }));
@@ -384,9 +453,46 @@ test("acceptBooking: admin can accept on behalf of the assigned worker", async (
   t.mock.method(Booking, "findOneAndUpdate", async () => fakeBooking({ status: "accepted" }));
   t.mock.method(User, "findById", () => queryResolving({ _id: "worker1", name: "Rakesh Kumar" }));
 
-  const req = { params: { id: "booking1" }, user: fakeUser({ _id: "adminX", role: "admin" }) };
+  const req = { params: { id: "booking1" }, user: fakeAdmin() };
   const res = mockRes();
   await acceptBooking(req, res, mockNext());
+
+  assert.equal(res.statusCode, 200);
+  await flushPromises();
+});
+
+test("acceptBooking: an admin without manage_bookings permission gets 403 and nothing is written", async (t) => {
+  t.mock.method(Booking, "findById", async () => fakeBooking({ status: "pending" }));
+  const writeMock = t.mock.method(Booking, "findOneAndUpdate", async () => fakeBooking({ status: "accepted" }));
+
+  const req = { params: { id: "booking1" }, user: fakeAdmin({ permissions: [] }) };
+  const res = mockRes();
+  await acceptBooking(req, res, mockNext());
+
+  assert.equal(res.statusCode, 403);
+  assert.equal(writeMock.mock.callCount(), 0);
+});
+
+test("acceptBooking: an admin whose managedCities excludes the booking city gets 403", async (t) => {
+  t.mock.method(Booking, "findById", async () => fakeBooking({ status: "pending", city: "Noida" }));
+  const writeMock = t.mock.method(Booking, "findOneAndUpdate", async () => fakeBooking({ status: "accepted" }));
+
+  const req = { params: { id: "booking1" }, user: fakeAdmin({ managedCities: ["Pune"] }) };
+  const res = mockRes();
+  await acceptBooking(req, res, mockNext());
+
+  assert.equal(res.statusCode, 403);
+  assert.equal(writeMock.mock.callCount(), 0);
+});
+
+test("startBooking: super_admin is not city-restricted", async (t) => {
+  silenceNotifications(t);
+  t.mock.method(Booking, "findById", async () => fakeBooking({ status: "accepted", city: "Anywhere" }));
+  t.mock.method(Booking, "findOneAndUpdate", async () => fakeBooking({ status: "in_progress" }));
+
+  const req = { params: { id: "booking1" }, user: { _id: "sa1", role: "super_admin", hasPermission: () => true } };
+  const res = mockRes();
+  await startBooking(req, res, mockNext());
 
   assert.equal(res.statusCode, 200);
   await flushPromises();
@@ -516,6 +622,82 @@ test("completeBooking: success moves in_progress -> completed, sets completedAt,
   assert.equal(res.body.booking.status, "completed");
   assert.equal(incMock.mock.callCount(), 1);
   assert.deepEqual(incMock.mock.calls[0].arguments[1], { $inc: { "workerProfile.completedJobs": 1 } });
+  await flushPromises();
+});
+
+test("completeBooking: missing price on an unpriced booking is rejected with 400 and nothing is written", async (t) => {
+  t.mock.method(Booking, "findById", async () => fakeBooking({ status: "in_progress" }));
+  const writeMock = t.mock.method(Booking, "findOneAndUpdate", async () => fakeBooking({ status: "completed" }));
+
+  const req = { params: { id: "booking1" }, user: fakeWorker(), body: {} };
+  const res = mockRes();
+  await completeBooking(req, res, mockNext());
+
+  assert.equal(res.statusCode, 400);
+  assert.match(res.body.message, /price is required/i);
+  assert.equal(writeMock.mock.callCount(), 0);
+});
+
+for (const [label, bad] of [
+  ["zero", 0],
+  ["negative", -50],
+  ["NaN", NaN],
+  ["Infinity", Infinity],
+  ["above the cap", 100001],
+  ["a non-numeric string", "abc"],
+  ["exponent notation", "1e3"],
+  ["an object (NoSQL-style payload)", { $gt: 0 }],
+  ["a boolean", true],
+  ["3 decimal places", "10.999"],
+]) {
+  test(`completeBooking: price ${label} is rejected with 400 and nothing is written`, async (t) => {
+    t.mock.method(Booking, "findById", async () => fakeBooking({ status: "in_progress" }));
+    const writeMock = t.mock.method(Booking, "findOneAndUpdate", async () => fakeBooking({ status: "completed" }));
+
+    const req = { params: { id: "booking1" }, user: fakeWorker(), body: { price: bad } };
+    const res = mockRes();
+    await completeBooking(req, res, mockNext());
+
+    assert.equal(res.statusCode, 400);
+    assert.equal(writeMock.mock.callCount(), 0);
+  });
+}
+
+test("completeBooking: a valid numeric-string price is normalized to a number before it is stored", async (t) => {
+  silenceNotifications(t);
+  t.mock.method(Booking, "findById", async () => fakeBooking({ status: "in_progress" }));
+  let stored;
+  t.mock.method(Booking, "findOneAndUpdate", async (filter, update) => {
+    stored = update.$set.price;
+    return fakeBooking({ status: "completed", price: stored });
+  });
+  t.mock.method(User, "findByIdAndUpdate", async () => ({}));
+
+  const req = { params: { id: "booking1" }, user: fakeWorker(), body: { price: "499.50" } };
+  const res = mockRes();
+  await completeBooking(req, res, mockNext());
+
+  assert.equal(res.statusCode, 200);
+  assert.strictEqual(stored, 499.5);
+  await flushPromises();
+});
+
+test("completeBooking: an already-priced booking may be completed without resending a price, and the stored price is left untouched", async (t) => {
+  silenceNotifications(t);
+  t.mock.method(Booking, "findById", async () => fakeBooking({ status: "in_progress", price: 800 }));
+  let setFields;
+  t.mock.method(Booking, "findOneAndUpdate", async (filter, update) => {
+    setFields = update.$set;
+    return fakeBooking({ status: "completed", price: 800 });
+  });
+  t.mock.method(User, "findByIdAndUpdate", async () => ({}));
+
+  const req = { params: { id: "booking1" }, user: fakeWorker(), body: {} };
+  const res = mockRes();
+  await completeBooking(req, res, mockNext());
+
+  assert.equal(res.statusCode, 200);
+  assert.ok(!("price" in setFields));
   await flushPromises();
 });
 

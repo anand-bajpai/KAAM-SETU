@@ -27,7 +27,7 @@ const AI_FEATURES = [
 
 function AIFeatures() {
   return (
-    <section className="py-20 sm:py-28 bg-navy-800 relative overflow-hidden">
+    <section className="section-y bg-navy-800 relative overflow-hidden">
       <div className="absolute inset-0 bg-grid-pattern bg-[size:40px_40px] opacity-[0.04]" aria-hidden="true" />
       <Container className="relative">
         <SectionHeading
@@ -37,7 +37,7 @@ function AIFeatures() {
           className="[&_h2]:text-white [&_p]:text-navy-300"
         />
 
-        <div className="mt-14 grid sm:grid-cols-3 gap-6">
+        <div className="mt-8 sm:mt-10 grid sm:grid-cols-3 gap-6">
           {AI_FEATURES.map(({ id, icon: Icon, title, description }, index) => (
             <motion.div
               key={id}

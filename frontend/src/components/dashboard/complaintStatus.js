@@ -46,3 +46,13 @@ export const NEXT_STATUS_OPTIONS = {
 };
 
 export const RESOLVABLE_STATUSES = ["in_review", "waiting_for_user", "waiting_for_worker"];
+
+/** Chart colours, one per complaint status. */
+export const COMPLAINT_STATUS_COLOR = {
+  open: "#F59E0B",
+  in_review: "#3B82F6",
+  waiting_for_user: "#8B5CF6",
+  waiting_for_worker: "#A78BFA",
+  resolved: "#22C55E",
+  closed: "#94A3B8",
+};

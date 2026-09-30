@@ -1,6 +1,8 @@
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import * as authService from "../../services/authService";
 import { useAuth } from "../../context/AuthContext";
-import { FiUser, FiLock, FiBell, FiChevronRight } from "react-icons/fi";
+import { FiUser, FiLock, FiBell, FiChevronRight, FiLogOut } from "react-icons/fi";
 
 const ROLE_LABEL = {
   user: "Customer",
@@ -33,7 +35,24 @@ function SettingsRow({ icon: Icon, title, description, to, external }) {
  * their logic or creating a second password-change API.
  */
 function Settings() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
+
+  const handleSignOutEverywhere = async () => {
+    if (!window.confirm("Sign out of every device, including this one?")) return;
+    setSigningOut(true);
+    setSignOutError("");
+    try {
+      await authService.logoutAllDevices();
+      logout();
+      navigate("/login");
+    } catch (err) {
+      setSignOutError(err?.response?.data?.message || "Could not sign out of all devices. Please try again.");
+      setSigningOut(false);
+    }
+  };
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-12">
@@ -60,6 +79,29 @@ function Settings() {
           description="Update the password used to sign in to your account."
           to="/account/change-password"
         />
+        <button
+          type="button"
+          onClick={handleSignOutEverywhere}
+          disabled={signingOut}
+          className="flex w-full items-center gap-4 rounded-lg border border-slate-200 p-4 text-left transition hover:bg-slate-50 disabled:opacity-50"
+        >
+          <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+            <FiLogOut />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium text-slate-900">
+              {signingOut ? "Signing out…" : "Sign out of all devices"}
+            </span>
+            <span className="block text-sm text-slate-500">
+              End every active session on all your devices, including this one.
+            </span>
+          </span>
+        </button>
+        {signOutError && (
+          <p className="text-sm text-red-600" role="alert">
+            {signOutError}
+          </p>
+        )}
       </div>
 
       <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Notifications</h2>

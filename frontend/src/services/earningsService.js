@@ -19,3 +19,15 @@ export const getMyEarningsHistory = async (params = {}) => {
   const { data } = await apiClient.get("/earnings/history", { params });
   return data;
 };
+
+// Worker's payable balance: available / pending / settled / commission.
+export const getMyBalance = async () => {
+  const { data } = await apiClient.get("/earnings/balance");
+  return data;
+};
+
+// params: { page, limit, status, from, to }
+export const getMyPayouts = async (params = {}) => {
+  const { data } = await apiClient.get("/earnings/payouts", { params });
+  return data;
+};

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { protect, authorize } from "../middleware/auth.js";
 import { getMyEarnings, getMyEarningsHistory } from "../controllers/earnings.controller.js";
+import { getMyBalance, getMyPayouts } from "../controllers/payout.controller.js";
 
 /**
  * ============================================================
@@ -16,5 +17,8 @@ const router = Router();
 
 router.get("/me", protect, authorize("worker"), getMyEarnings);
 router.get("/history", protect, authorize("worker"), getMyEarningsHistory);
+
+router.get("/balance", protect, authorize("worker"), getMyBalance);
+router.get("/payouts", protect, authorize("worker"), getMyPayouts);
 
 export default router;

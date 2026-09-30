@@ -66,7 +66,10 @@ function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-80 rounded-lg border border-slate-200 bg-white shadow-lg">
+        // PHASE 14F — width capped against the viewport (not just a
+        // fixed 320px) so this dropdown never clips off-screen or
+        // forces horizontal scroll on narrow phones (320–375px).
+        <div className="absolute right-0 z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-slate-200 bg-white shadow-lg">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
             <p className="text-sm font-semibold text-slate-900">Notifications</p>
             {unreadCount > 0 && (

@@ -27,7 +27,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   // ----------------------------------------------------------
   LOGIN_SUCCESS: "LOGIN_SUCCESS",
   LOGIN_FAILED: "LOGIN_FAILED",
-  LOGOUT: "LOGOUT", // NOT YET WIRED — this API is stateless JWT with no logout endpoint.
+  LOGOUT: "LOGOUT", // wired for POST /auth/logout-all (sign out everywhere).
   EMAIL_VERIFIED: "EMAIL_VERIFIED",
   PASSWORD_CHANGED: "PASSWORD_CHANGED",
   PASSWORD_RESET: "PASSWORD_RESET",
@@ -106,6 +106,9 @@ export const AUDIT_ACTIONS = Object.freeze({
   COMMISSION_UPDATED: "COMMISSION_UPDATED", // NOT YET WIRED — commission.service.js is strictly one-time/idempotent per payment; it is never recalculated after creation.
   SETTLEMENT_CREATED: "SETTLEMENT_CREATED", // NOT YET WIRED — settlement.service.js creates a settlement already in its terminal "completed" state (see SETTLEMENT_COMPLETED); reserved for a future pending→completed settlement workflow.
   SETTLEMENT_COMPLETED: "SETTLEMENT_COMPLETED",
+  PAYOUT_CREATED: "PAYOUT_CREATED",
+  PAYOUT_COMPLETED: "PAYOUT_COMPLETED",
+  PAYOUT_CANCELLED: "PAYOUT_CANCELLED",
 
   // ----------------------------------------------------------
   // COMPLAINT
@@ -135,6 +138,7 @@ export const AUDIT_RESOURCE_TYPES = Object.freeze({
   BOOKING: "Booking",
   PAYMENT: "Payment",
   COMMISSION_SETTLEMENT: "CommissionSettlement",
+  WORKER_PAYOUT: "WorkerPayout",
   COMPLAINT: "Complaint",
   SERVICE: "Service",
   CATEGORY: "Category",

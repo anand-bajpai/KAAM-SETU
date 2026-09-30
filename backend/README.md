@@ -15,7 +15,7 @@ with or without `REDIS_URL`):**
 | `notification` | Real-time Socket.IO nudge for an already-persisted Notification | Emits inline instead |
 | `cleanup` | Scheduled maintenance only: clears expired OTP/password-reset token fields on `User`, trims old completed/failed BullMQ jobs | No fallback needed — nothing in a request path depends on it |
 
-See `PHASE_13B2B_CLEANUP_MONITORING.md` for the cleanup queue's full
+See `../docs/phases/PHASE_13B2B_CLEANUP_MONITORING.md` for the cleanup queue's full
 safety policy, `GET /api/v1/admin/queues` for read-only job-count
 diagnostics (admin-only), and `GET /api/v1/health/ready` for the
 coarse Mongo/Redis/queue health signal.

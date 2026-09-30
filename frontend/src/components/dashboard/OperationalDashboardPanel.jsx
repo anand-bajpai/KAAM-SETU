@@ -1,38 +1,42 @@
 import { useEffect, useMemo, useState } from "react";
+import { FiRefreshCw, FiStar } from "react-icons/fi";
 import { useAuth } from "../../context/AuthContext";
 import * as dashboardService from "../../services/dashboardService";
 import DashboardKpiCards from "./DashboardKpiCards";
-import TrendLineChart from "./TrendLineChart";
 import FinancialBarList from "./FinancialBarList";
-import { BOOKING_STATUS_LABEL } from "./bookingStatus";
-import { COMPLAINT_STATUS_LABEL } from "./complaintStatus";
-
-function formatMoney(amount) {
-  return `₹${Number(amount || 0).toLocaleString("en-IN")}`;
-}
-
-function formatCount(value) {
-  return Number(value || 0).toLocaleString("en-IN");
-}
+import { AreaTrendChart, DonutChart, SegmentBar } from "./charts";
+import { MiniStat, Panel, Skeleton, formatCount, formatMoneyCompact } from "./ui";
+import { BOOKING_STATUS_COLOR, BOOKING_STATUS_LABEL } from "./bookingStatus";
+import { COMPLAINT_STATUS_COLOR, COMPLAINT_STATUS_LABEL } from "./complaintStatus";
 
 /**
  * ============================================================
- * OPERATIONAL DASHBOARD PANEL — PHASE 9D
+ * OPERATIONAL DASHBOARD PANEL — PHASE 9D (redesigned layout)
  * ============================================================
- *
- * Shared by both AdminDashboard.jsx (city-scoped) and
- * SuperAdminDashboard.jsx (global) — same reuse pattern as
- * FinancialDashboardPanel.jsx. Calls the SAME two endpoints
- * (GET /admin/dashboard, GET /admin/analytics) regardless of role;
- * the backend alone decides city-scoped vs global data from req.user
- * (spec sections 5, 8, 36) — this component never filters by city
- * itself.
- *
- * Every figure shown comes straight from the API response — nothing
- * here computes a total, percentage, or aggregation client-side (spec
- * sections 26, 29).
+ * Shared by AdminDashboard (city-scoped) and SuperAdminDashboard
+ * (global). Calls the SAME two endpoints (GET /admin/dashboard,
+ * GET /admin/analytics) regardless of role; the backend alone decides
+ * city-scoped vs global data from req.user. Figures come straight from
+ * the API — this component only lays them out as charts/cards.
  * ============================================================
  */
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 sm:gap-4">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <Skeleton key={i} className="h-[84px]" />
+        ))}
+      </div>
+      <Skeleton className="h-28" />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Skeleton className="h-72 lg:col-span-2" />
+        <Skeleton className="h-72" />
+      </div>
+    </div>
+  );
+}
+
 function OperationalDashboardPanel() {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === "super_admin";
@@ -74,20 +78,37 @@ function OperationalDashboardPanel() {
   }, [canView, range]);
 
   const bookingStatusRows = useMemo(() => {
-    if (!analytics?.bookings?.byStatus) return [];
-    return Object.entries(analytics.bookings.byStatus).map(([status, count]) => ({
-      status: BOOKING_STATUS_LABEL[status] || status,
-      count,
+    const byStatus = analytics?.bookings?.byStatus;
+    if (!byStatus) return [];
+    return Object.entries(byStatus).map(([key, value]) => ({
+      key,
+      label: BOOKING_STATUS_LABEL[key] || key,
+      value,
+      color: BOOKING_STATUS_COLOR[key] || "#94A3B8",
     }));
   }, [analytics]);
 
   const complaintStatusRows = useMemo(() => {
-    if (!analytics?.complaints?.byStatus) return [];
-    return Object.entries(analytics.complaints.byStatus).map(([status, count]) => ({
-      status: COMPLAINT_STATUS_LABEL[status] || status,
-      count,
+    const byStatus = analytics?.complaints?.byStatus;
+    if (!byStatus) return [];
+    return Object.entries(byStatus).map(([key, value]) => ({
+      key,
+      label: COMPLAINT_STATUS_LABEL[key] || key,
+      value,
+      color: COMPLAINT_STATUS_COLOR[key] || "#94A3B8",
     }));
   }, [analytics]);
+
+  const pipelineSegments = useMemo(() => {
+    const b = stats?.bookings || {};
+    return [
+      { label: "Pending", value: b.pending || 0, color: BOOKING_STATUS_COLOR.pending },
+      { label: "Accepted", value: b.accepted || 0, color: BOOKING_STATUS_COLOR.accepted },
+      { label: "In progress", value: b.inProgress || 0, color: BOOKING_STATUS_COLOR.in_progress },
+      { label: "Completed", value: b.completed || 0, color: BOOKING_STATUS_COLOR.completed },
+      { label: "Cancelled", value: b.cancelled || 0, color: BOOKING_STATUS_COLOR.cancelled },
+    ];
+  }, [stats]);
 
   const topServiceRows = analytics?.services?.top || [];
   const topWorkerRows = analytics?.workers?.topPerformers || [];
@@ -96,227 +117,226 @@ function OperationalDashboardPanel() {
     : [];
   const cityBookingRows = analytics?.cityAnalytics?.bookingsByCity || [];
   const cityWorkerRows = analytics?.cityAnalytics?.workersByCity || [];
+  const rangeLabel = range === "7d" ? "last 7 days" : "last 30 days";
 
   if (!canView) {
     return (
-      <p className="text-sm text-slate-500">
+      <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500">
         You need the &quot;view_dashboard&quot; permission to view operational analytics.
       </p>
     );
   }
 
   return (
-    <div>
-      {/* ---- range filter ---- */}
-      <div className="mb-6 flex flex-wrap items-center gap-3">
-        <label className="text-xs font-medium text-slate-500">Analytics window</label>
-        <div className="flex rounded-lg border border-slate-300 p-0.5">
-          {["7d", "30d"].map((option) => (
-            <button
-              key={option}
-              onClick={() => setRange(option)}
-              className={`rounded-md px-3 py-1 text-sm font-medium transition ${
-                range === option ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              {option === "7d" ? "Last 7 days" : "Last 30 days"}
-            </button>
-          ))}
+    <div className="space-y-4 sm:space-y-5">
+      {/* ---- toolbar ---- */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-medium text-slate-500">
+          Analytics window · <span className="text-slate-700">{rangeLabel}</span>
+        </p>
+        <div className="flex items-center gap-2">
+          <div className="flex rounded-xl bg-slate-100 p-0.5" role="group" aria-label="Analytics window">
+            {["7d", "30d"].map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => setRange(option)}
+                className={`rounded-[10px] px-3 py-1.5 text-xs font-semibold transition sm:text-sm ${
+                  range === option ? "bg-white text-navy-800 shadow-sm" : "text-slate-500 hover:text-navy-800"
+                }`}
+              >
+                {option === "7d" ? "7 days" : "30 days"}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={loadDashboard}
+            disabled={loading}
+            aria-label="Refresh dashboard"
+            title="Refresh"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
+          >
+            <FiRefreshCw className={loading ? "animate-spin" : ""} />
+          </button>
         </div>
-        <button
-          onClick={loadDashboard}
-          className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
-        >
-          Refresh
-        </button>
       </div>
 
-      {loading && <p className="text-sm text-slate-500">Loading dashboard…</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>}
+      {loading && !stats && !error && <DashboardSkeleton />}
 
-      {!loading && !error && stats && (
-        <>
+      {stats && !error && (
+        <div className={`space-y-4 transition-opacity sm:space-y-5 ${loading ? "opacity-60" : ""}`}>
           <DashboardKpiCards stats={stats} />
 
-          <div className="mt-10 grid gap-8 lg:grid-cols-2">
-            <div>
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
-                Booking trend ({range === "7d" ? "last 7 days" : "last 30 days"})
-              </h3>
-              <TrendLineChart data={analytics?.bookings?.trend || []} valueKey="count" labelKey="date" />
-            </div>
+          {/* ---- booking pipeline (current counts) ---- */}
+          <Panel
+            title="Booking pipeline"
+            subtitle="Current bookings by stage"
+            action={
+              <span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-600">
+                Today: {formatCount(stats.bookings?.today)}
+              </span>
+            }
+          >
+            <SegmentBar segments={pipelineSegments} />
+          </Panel>
 
-            <div>
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
-                Bookings by status
-              </h3>
-              <FinancialBarList
-                rows={bookingStatusRows}
-                labelKey="status"
-                valueKey="count"
-                formatValue={formatCount}
-                emptyLabel="No bookings in this period."
-              />
-            </div>
+          {/* ---- trend + status split ---- */}
+          <div className="grid gap-4 sm:gap-5 lg:grid-cols-3">
+            <Panel title="Booking trend" subtitle={`Bookings per day · ${rangeLabel}`} className="lg:col-span-2">
+              <AreaTrendChart data={analytics?.bookings?.trend || []} valueKey="count" labelKey="date" />
+            </Panel>
+            <Panel title="Bookings by status" subtitle={`Created in the ${rangeLabel}`}>
+              <DonutChart rows={bookingStatusRows} centerLabel="bookings" emptyLabel="no bookings" />
+            </Panel>
+          </div>
 
-            <div>
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
-                Top services by bookings
-              </h3>
+          {/* ---- services / complaints / rating ---- */}
+          <div className="grid gap-4 sm:gap-5 lg:grid-cols-3">
+            <Panel title="Top services" subtitle="By number of bookings">
               <FinancialBarList
                 rows={topServiceRows}
                 labelKey="service"
                 valueKey="bookingCount"
                 formatValue={formatCount}
+                barClassName="bg-orange-500"
                 emptyLabel="No bookings in this period."
               />
-            </div>
+            </Panel>
 
-            <div>
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
-                Complaints by status
-              </h3>
-              <FinancialBarList
-                rows={complaintStatusRows}
-                labelKey="status"
-                valueKey="count"
-                formatValue={formatCount}
-                emptyLabel="No complaints found."
-              />
-              <p className="mt-3 text-xs text-slate-500">
-                High priority:{" "}
-                <span className="font-semibold text-orange-700">{analytics?.complaints?.highPriority ?? 0}</span>
-                {"  ·  "}
-                Urgent: <span className="font-semibold text-red-700">{analytics?.complaints?.urgent ?? 0}</span>
-              </p>
-            </div>
+            <Panel
+              title="Complaints"
+              subtitle="By status"
+              action={
+                <span className="text-xs text-slate-500">
+                  High <b className="text-orange-600">{analytics?.complaints?.highPriority ?? 0}</b>
+                  {" · "}Urgent <b className="text-red-600">{analytics?.complaints?.urgent ?? 0}</b>
+                </span>
+              }
+            >
+              <DonutChart rows={complaintStatusRows} centerLabel="complaints" emptyLabel="none yet" />
+            </Panel>
 
-            <div>
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Worker overview</h3>
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <p className="text-slate-600">
-                  Verified: <span className="font-semibold text-slate-900">{analytics?.workers?.counts?.approved ?? 0}</span>
-                </p>
-                <p className="text-slate-600">
-                  Pending: <span className="font-semibold text-amber-600">{analytics?.workers?.counts?.pending ?? 0}</span>
-                </p>
-                <p className="text-slate-600">
-                  Suspended: <span className="font-semibold text-red-600">{analytics?.workers?.counts?.suspended ?? 0}</span>
-                </p>
-                <p className="text-slate-600">
-                  Available: <span className="font-semibold text-green-600">{analytics?.workers?.counts?.available ?? 0}</span>
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Platform rating</h3>
-              <p className="mb-3 text-sm text-slate-600">
-                Average:{" "}
-                <span className="font-semibold text-slate-900">{analytics?.reviews?.averageRating ?? 0} / 5</span> (
-                {analytics?.reviews?.reviewCount ?? 0} reviews)
-              </p>
+            <Panel
+              title="Platform rating"
+              subtitle={`${analytics?.reviews?.reviewCount ?? 0} reviews`}
+              action={
+                <span className="flex items-center gap-1 font-display text-lg font-bold text-navy-800">
+                  <FiStar className="fill-amber-400 text-amber-400" />
+                  {analytics?.reviews?.averageRating ?? 0}
+                  <span className="text-xs font-medium text-slate-400">/ 5</span>
+                </span>
+              }
+            >
               <FinancialBarList
                 rows={reviewDistributionRows}
                 labelKey="star"
                 valueKey="count"
                 formatValue={formatCount}
+                barClassName="bg-amber-400"
                 emptyLabel="No reviews yet."
               />
-            </div>
+            </Panel>
           </div>
 
-          {/* ---- top workers table ---- */}
-          <div className="mt-10">
-            <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Top workers</h3>
+          {/* ---- payments + workers ---- */}
+          <div className="grid gap-4 sm:gap-5 lg:grid-cols-5">
+            <Panel title="Payments & commission" className="lg:col-span-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <MiniStat label="Total payments" value={formatMoneyCompact(analytics?.payments?.totalAmount)} />
+                <MiniStat label="Successful" value={formatCount(analytics?.payments?.countByStatus?.paid ?? 0)} tone="green" />
+                <MiniStat label="Failed" value={formatCount(analytics?.payments?.countByStatus?.failed ?? 0)} tone="red" />
+                <MiniStat label="Commission outstanding" value={formatMoneyCompact(analytics?.commission?.outstanding)} tone="amber" />
+                <MiniStat label="Cash commission pending" value={formatMoneyCompact(analytics?.cashSettlement?.commissionPending)} tone="amber" />
+                <MiniStat label="Cash settled" value={formatMoneyCompact(analytics?.cashSettlement?.commissionSettled)} tone="green" />
+              </div>
+            </Panel>
+
+            <Panel title="Worker overview" className="lg:col-span-2">
+              <div className="grid grid-cols-2 gap-3">
+                <MiniStat label="Verified" value={formatCount(analytics?.workers?.counts?.approved ?? 0)} />
+                <MiniStat label="Pending" value={formatCount(analytics?.workers?.counts?.pending ?? 0)} tone="amber" />
+                <MiniStat label="Suspended" value={formatCount(analytics?.workers?.counts?.suspended ?? 0)} tone="red" />
+                <MiniStat label="Available" value={formatCount(analytics?.workers?.counts?.available ?? 0)} tone="green" />
+              </div>
+            </Panel>
+          </div>
+
+          {/* ---- city analytics (super_admin only) ---- */}
+          {isSuperAdmin && analytics?.cityAnalytics && (
+            <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
+              <Panel title="Bookings by city">
+                <FinancialBarList
+                  rows={cityBookingRows}
+                  labelKey="city"
+                  valueKey="bookingCount"
+                  formatValue={formatCount}
+                  barClassName="bg-navy-700"
+                  emptyLabel="No data available for this period."
+                />
+              </Panel>
+              <Panel title="Workers by city">
+                <FinancialBarList
+                  rows={cityWorkerRows}
+                  labelKey="city"
+                  valueKey="workerCount"
+                  formatValue={formatCount}
+                  barClassName="bg-emerald-500"
+                  emptyLabel="No data available."
+                />
+              </Panel>
+            </div>
+          )}
+
+          {/* ---- top workers ---- */}
+          <Panel title="Top workers" subtitle={`Best performers · ${rangeLabel}`}>
             {topWorkerRows.length === 0 ? (
-              <p className="text-sm text-slate-500">No worker activity in this period.</p>
+              <div className="flex min-h-[72px] items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 text-sm text-slate-400">
+                No worker activity in this period.
+              </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+              <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+                <table className="w-full min-w-[480px] text-left text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                    <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
+                      <th className="w-10 py-2 pr-2">#</th>
                       <th className="py-2 pr-4">Worker</th>
                       <th className="py-2 pr-4">City</th>
                       <th className="py-2 pr-4">Rating</th>
-                      <th className="py-2 pr-4">Completed jobs</th>
-                      <th className="py-2 pr-4">Reviews</th>
+                      <th className="py-2 pr-4 text-right">Jobs</th>
+                      <th className="py-2 text-right">Reviews</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {topWorkerRows.map((w) => (
-                      <tr key={w.workerId} className="border-b border-slate-100">
-                        <td className="py-2 pr-4 font-medium text-slate-900">{w.name}</td>
-                        <td className="py-2 pr-4 text-slate-600">{w.city || "—"}</td>
-                        <td className="py-2 pr-4 text-slate-600">{w.rating?.toFixed(1) ?? "0.0"}</td>
-                        <td className="py-2 pr-4 text-slate-600">{w.completedJobs}</td>
-                        <td className="py-2 pr-4 text-slate-600">{w.reviewCount}</td>
+                    {topWorkerRows.map((w, i) => (
+                      <tr key={w.workerId} className="border-b border-slate-50 last:border-0">
+                        <td className="py-2.5 pr-2 text-slate-400">{i + 1}</td>
+                        <td className="py-2.5 pr-4">
+                          <span className="flex items-center gap-2.5">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-navy-50 text-xs font-bold text-navy-700">
+                              {(w.name || "?").trim()[0]?.toUpperCase()}
+                            </span>
+                            <span className="truncate font-medium text-navy-800">{w.name}</span>
+                          </span>
+                        </td>
+                        <td className="py-2.5 pr-4 text-slate-600">{w.city || "—"}</td>
+                        <td className="py-2.5 pr-4">
+                          <span className="inline-flex items-center gap-1 text-slate-700">
+                            <FiStar className="fill-amber-400 text-amber-400" />
+                            {w.rating?.toFixed(1) ?? "0.0"}
+                          </span>
+                        </td>
+                        <td className="py-2.5 pr-4 text-right tabular-nums text-slate-600">{w.completedJobs}</td>
+                        <td className="py-2.5 text-right tabular-nums text-slate-600">{w.reviewCount}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
-          </div>
-
-          {/* ---- payment / commission / cash settlement overview ---- */}
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-lg border border-slate-200 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total Payments</p>
-              <p className="mt-1 text-2xl font-semibold text-slate-900">{formatMoney(analytics?.payments?.totalAmount)}</p>
-            </div>
-            <div className="rounded-lg border border-slate-200 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Successful Payments</p>
-              <p className="mt-1 text-2xl font-semibold text-green-600">{analytics?.payments?.countByStatus?.paid ?? 0}</p>
-            </div>
-            <div className="rounded-lg border border-slate-200 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Failed Payments</p>
-              <p className="mt-1 text-2xl font-semibold text-red-600">{analytics?.payments?.countByStatus?.failed ?? 0}</p>
-            </div>
-            <div className="rounded-lg border border-slate-200 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Commission Outstanding</p>
-              <p className="mt-1 text-2xl font-semibold text-amber-600">{formatMoney(analytics?.commission?.outstanding)}</p>
-            </div>
-            <div className="rounded-lg border border-slate-200 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Cash Commission Pending</p>
-              <p className="mt-1 text-2xl font-semibold text-amber-600">
-                {formatMoney(analytics?.cashSettlement?.commissionPending)}
-              </p>
-            </div>
-            <div className="rounded-lg border border-slate-200 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Cash Settled</p>
-              <p className="mt-1 text-2xl font-semibold text-green-600">
-                {formatMoney(analytics?.cashSettlement?.commissionSettled)}
-              </p>
-            </div>
-          </div>
-
-          {/* ---- city analytics (super_admin only) ---- */}
-          {isSuperAdmin && analytics?.cityAnalytics && (
-            <div className="mt-10 grid gap-8 lg:grid-cols-2">
-              <div>
-                <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Bookings by city</h3>
-                <FinancialBarList
-                  rows={cityBookingRows}
-                  labelKey="city"
-                  valueKey="bookingCount"
-                  formatValue={formatCount}
-                  emptyLabel="No data available for this period."
-                />
-              </div>
-              <div>
-                <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Workers by city</h3>
-                <FinancialBarList
-                  rows={cityWorkerRows}
-                  labelKey="city"
-                  valueKey="workerCount"
-                  formatValue={formatCount}
-                  emptyLabel="No data available."
-                />
-              </div>
-            </div>
-          )}
-        </>
+          </Panel>
+        </div>
       )}
     </div>
   );

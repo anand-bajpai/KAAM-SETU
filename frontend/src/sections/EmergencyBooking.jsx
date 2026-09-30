@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { FiPhoneCall, FiZap } from "react-icons/fi";
 import Container from "../components/common/Container";
@@ -7,14 +8,14 @@ import { fadeUp } from "../animations/variants";
 
 function EmergencyBooking() {
   return (
-    <section id="emergency" className="py-16 sm:py-20">
+    <section id="emergency" className="py-6 sm:py-10">
       <Container>
         <motion.div
           initial="hidden"
           whileInView="visible"
           viewport={{ once: true, amount: 0.4 }}
           variants={fadeUp}
-          className="relative overflow-hidden rounded-[2rem] bg-navy-800 px-8 py-14 sm:px-14 sm:py-16"
+          className="relative overflow-hidden rounded-[2rem] bg-navy-800 px-5 py-8 sm:px-10 sm:py-10"
         >
           <div className="absolute -top-24 -right-24 h-64 w-64 rounded-full bg-orange-500/20 blur-3xl" />
           <div className="absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-orange-500/10 blur-3xl" />
@@ -24,7 +25,7 @@ function EmergencyBooking() {
               <span className="inline-flex items-center gap-2 rounded-full bg-orange-500/15 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-orange-400">
                 <FiZap /> Emergency Booking
               </span>
-              <h2 className="mt-5 text-3xl sm:text-4xl font-bold text-white max-w-lg">
+              <h2 className="mt-4 text-2xl sm:text-3xl font-bold text-white max-w-lg">
                 Urgent repair? Get help in 30 minutes.
               </h2>
               <p className="mt-3 text-navy-300 max-w-md">
@@ -33,13 +34,13 @@ function EmergencyBooking() {
               </p>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-4">
+            <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
               <Button href={`tel:${CONTACT.emergencyPhone}`} variant="secondary" icon={FiPhoneCall} className="!border-white !text-white hover:!bg-white hover:!text-navy-800">
                 Call {CONTACT.emergencyPhone}
               </Button>
-              <Button href="#top" variant="primary">
+              <Link to="/workers/search" className="btn-primary">
                 Book Now
-              </Button>
+              </Link>
             </div>
           </div>
         </motion.div>

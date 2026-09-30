@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { FiFacebook, FiInstagram, FiTwitter, FiLinkedin, FiYoutube, FiSend } from "react-icons/fi";
 import Container from "../common/Container";
 import { APP_NAME, APP_TAGLINE, FOOTER_LINKS, SOCIAL_LINKS, CONTACT } from "../../constants";
@@ -16,13 +17,19 @@ const PAYMENT_METHODS = ["UPI", "Visa", "Mastercard", "RuPay", "Net Banking"];
 function FooterColumn({ title, links }) {
   return (
     <div>
-      <h3 className="font-display font-semibold text-white mb-4">{title}</h3>
-      <ul className="space-y-3">
+      <h3 className="font-display font-semibold text-white mb-3">{title}</h3>
+      <ul className="space-y-2.5">
         {links.map((link) => (
           <li key={link.label}>
-            <a href={link.href} className="text-navy-300 hover:text-orange-400 text-sm transition-colors">
-              {link.label}
-            </a>
+            {link.href.startsWith("/") && !link.href.includes("#") ? (
+              <Link to={link.href} className="text-navy-300 hover:text-orange-400 text-sm transition-colors">
+                {link.label}
+              </Link>
+            ) : (
+              <a href={link.href} className="text-navy-300 hover:text-orange-400 text-sm transition-colors">
+                {link.label}
+              </a>
+            )}
           </li>
         ))}
       </ul>
@@ -43,9 +50,9 @@ function Footer() {
   };
 
   return (
-    <footer className="bg-navy-900 text-navy-200 pt-16 pb-8">
+    <footer className="bg-navy-900 text-navy-200 pt-10 pb-6 sm:pt-12">
       <Container>
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-10 pb-12 border-b border-white/10">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-x-6 gap-y-8 pb-8 sm:pb-10 border-b border-white/10">
           <div className="col-span-2">
             <a href="#top" className="flex items-center gap-2 font-display font-extrabold text-xl text-white">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500 text-navy-900">
@@ -84,7 +91,7 @@ function Footer() {
           <FooterColumn title="Legal" links={FOOTER_LINKS.legal} />
         </div>
 
-        <div className="flex flex-col md:flex-row items-center justify-between gap-6 pt-8">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-4 pt-6">
           <p className="text-sm text-navy-400 order-3 md:order-1">
             © {new Date().getFullYear()} {APP_NAME}. All rights reserved.
           </p>
@@ -107,7 +114,7 @@ function Footer() {
             })}
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-navy-400 order-2 md:order-3">
+          <div className="flex flex-wrap justify-center gap-2 text-xs text-navy-400 order-2 md:order-3">
             {PAYMENT_METHODS.map((method) => (
               <span key={method} className="rounded-md bg-white/5 px-2.5 py-1">
                 {method}
@@ -116,7 +123,7 @@ function Footer() {
           </div>
         </div>
 
-        <p className="mt-6 text-center text-xs text-navy-500">
+        <p className="mt-4 text-center text-xs text-navy-500">
           Support: {CONTACT.supportEmail} · {CONTACT.supportPhone}
         </p>
       </Container>

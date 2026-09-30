@@ -6,6 +6,8 @@ import { sendNotification, notifyAdminsForCity } from "../services/notification.
 import { SOCKET_EVENTS, NOTIFICATION_TYPES, ROOMS } from "../constants/socketEvents.js";
 import { findMatchingWorkers } from "../services/workerMatching.service.js";
 import logger from "../utils/logger.js";
+import { parseBookingPrice } from "../utils/bookingPrice.js";
+import { resolveCategory } from "../services/categoryResolver.service.js";
 
 /**
  * Splits a Date into the separate scheduledDate / scheduledTime strings
@@ -146,7 +148,8 @@ function resolveScheduledFor({ scheduledFor, scheduledDate, scheduledTime }) {
  */
 export async function createBooking(req, res, next) {
   try {
-    const { workerId, category, description, address, city, scheduledDate, scheduledTime } = req.body;
+    const { workerId, description, address, city, scheduledDate, scheduledTime } = req.body;
+    let category = req.body.category;
     const scheduledForRaw = req.body.scheduledFor;
 
     if (!category || !description || !address || !city || !(scheduledDate || scheduledForRaw)) {
@@ -155,6 +158,13 @@ export async function createBooking(req, res, next) {
         message: "category, description, address, city and scheduledDate are required",
       });
     }
+
+    // Canonical category (slug) — same value workers are stored under.
+    const categoryResult = await resolveCategory(category);
+    if (!categoryResult.ok) {
+      return res.status(400).json({ success: false, message: categoryResult.message });
+    }
+    category = categoryResult.category;
 
     const scheduledFor = resolveScheduledFor({ scheduledFor: scheduledForRaw, scheduledDate, scheduledTime });
     if (scheduledFor === null) {
@@ -342,11 +352,11 @@ export async function getBookingById(req, res, next) {
     const requester = req.user;
 
     if (requester.role === "user") {
-      if (booking.user._id.toString() !== requester._id.toString()) {
+      if (booking.user?._id?.toString() !== requester._id.toString()) {
         return res.status(404).json({ success: false, message: "Booking not found" });
       }
     } else if (requester.role === "worker") {
-      if (booking.worker._id.toString() !== requester._id.toString()) {
+      if (booking.worker?._id?.toString() !== requester._id.toString()) {
         return res.status(404).json({ success: false, message: "Booking not found" });
       }
     } else if (requester.role === "admin") {
@@ -440,12 +450,30 @@ async function loadBookingForWorker(req, res) {
     return null;
   }
   const isOwningWorker = booking.worker.toString() === req.user._id.toString();
-  const isStaff = req.user.role === "admin" || req.user.role === "super_admin";
-  if (!isOwningWorker && !isStaff) {
-    res.status(403).json({ success: false, message: "This booking is not assigned to you" });
-    return null;
+  if (isOwningWorker) return booking;
+
+  // Staff acting on a worker's behalf must hold the same permission and
+  // city scope required everywhere else in the admin booking API
+  // (routes/booking.routes.js "/" and "/stats", adminBooking.service.js)
+  // — being an admin alone is not enough. super_admin is unrestricted.
+  if (req.user.role === "super_admin") return booking;
+
+  if (req.user.role === "admin") {
+    const hasPermission =
+      typeof req.user.hasPermission === "function" && req.user.hasPermission("manage_bookings");
+    if (!hasPermission) {
+      res.status(403).json({ success: false, message: "Missing required permission: 'manage_bookings'" });
+      return null;
+    }
+    if (!canManageCity(req.user, booking.city)) {
+      res.status(403).json({ success: false, message: "This booking is outside your managed cities" });
+      return null;
+    }
+    return booking;
   }
-  return booking;
+
+  res.status(403).json({ success: false, message: "This booking is not assigned to you" });
+  return null;
 }
 
 /**
@@ -636,8 +664,23 @@ export async function completeBooking(req, res, next) {
 
     // Atomic conditional update — same race-protection rationale as
     // acceptBooking above.
+    // A final price is mandatory: payment can only be created for a
+    // completed booking with a valid booking.price (payment.controller.js
+    // createPayment). Accept it now, or fall back to a price already set
+    // on the booking (e.g. by an admin) — never complete without one.
     const setFields = { status: "completed", completedAt: new Date() };
-    if (req.body.price !== undefined) setFields.price = req.body.price;
+    if (req.body.price !== undefined && req.body.price !== null) {
+      const parsed = parseBookingPrice(req.body.price);
+      if (!parsed.ok) {
+        return res.status(400).json({ success: false, message: parsed.message });
+      }
+      setFields.price = parsed.value;
+    } else if (!(booking.price > 0)) {
+      return res.status(400).json({
+        success: false,
+        message: "A final price is required to complete this job",
+      });
+    }
 
     const updated = await Booking.findOneAndUpdate(
       { _id: booking._id, status: "in_progress" },

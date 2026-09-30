@@ -1,16 +1,5 @@
-function formatMoney(amount) {
-  if (amount === undefined || amount === null) return "—";
-  return `₹${Number(amount).toLocaleString("en-IN")}`;
-}
-
-function Card({ label, value, accent }) {
-  return (
-    <div className="rounded-lg border border-slate-200 p-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold ${accent || "text-slate-900"}`}>{value}</p>
-    </div>
-  );
-}
+import { FiBriefcase, FiCheckCircle, FiClock, FiCreditCard, FiDollarSign, FiGlobe, FiPercent, FiTrendingUp } from "react-icons/fi";
+import { StatCard, formatMoney, formatMoneyCompact } from "./ui";
 
 /**
  * Spec section 3/19 KPI card set. Reads only from the `lifetime` +
@@ -21,16 +10,30 @@ function FinancialKpiCards({ overview }) {
   if (!overview) return null;
   const { lifetime, current } = overview;
 
+  const money = (label, amount, icon, tone) => ({
+    label,
+    value: formatMoneyCompact(amount),
+    title: formatMoney(amount),
+    icon,
+    tone,
+  });
+
+  const cards = [
+    money("Total revenue", lifetime.totalRevenue, FiDollarSign, "green"),
+    money("Platform commission", lifetime.platformCommission, FiPercent, "orange"),
+    money("Worker earnings", lifetime.workerEarnings, FiBriefcase, "blue"),
+    { label: "Paid jobs", value: lifetime.paidJobs?.toLocaleString("en-IN") ?? "—", icon: FiCheckCircle, tone: "navy" },
+    money("Cash revenue", lifetime.cashRevenue, FiCreditCard, "slate"),
+    money("Online revenue", lifetime.onlineRevenue, FiGlobe, "purple"),
+    money("Commission due", current.commissionDue, FiClock, "amber"),
+    money("Commission settled", current.commissionSettled, FiTrendingUp, "green"),
+  ];
+
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <Card label="Total Revenue" value={formatMoney(lifetime.totalRevenue)} />
-      <Card label="Platform Commission" value={formatMoney(lifetime.platformCommission)} />
-      <Card label="Worker Earnings" value={formatMoney(lifetime.workerEarnings)} />
-      <Card label="Paid Jobs" value={lifetime.paidJobs?.toLocaleString("en-IN") ?? "—"} />
-      <Card label="Cash Revenue" value={formatMoney(lifetime.cashRevenue)} />
-      <Card label="Online Revenue" value={formatMoney(lifetime.onlineRevenue)} />
-      <Card label="Commission Due" value={formatMoney(current.commissionDue)} accent="text-amber-600" />
-      <Card label="Commission Settled" value={formatMoney(current.commissionSettled)} accent="text-green-600" />
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 sm:gap-4">
+      {cards.map((c) => (
+        <StatCard key={c.label} {...c} />
+      ))}
     </div>
   );
 }

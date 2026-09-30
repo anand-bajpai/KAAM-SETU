@@ -77,6 +77,8 @@ services:
       # unset — see server.js — never to "*".
       - key: CLIENT_URL
         sync: false
+      - key: FRONTEND_URL # base URL for emailed links (password reset); falls back to CLIENT_URL
+        sync: false
       - key: CORS_ORIGIN
         sync: false
 
@@ -114,9 +116,8 @@ services:
         sync: false
 
       # ---- Cloudinary --------------------------------------------
-      # Configured per spec section 24 even though no upload route
-      # currently exists in this codebase (see PHASE_10E-4 report) —
-      # harmless to set now, required for nothing yet.
+      # Used for profile photo upload (POST /auth/profile/photo). If
+      # unset, those endpoints return 503; nothing else depends on it.
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY

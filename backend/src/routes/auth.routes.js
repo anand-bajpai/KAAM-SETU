@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { protect, authorize } from "../middleware/auth.js";
-import { loginLimiter, registerLimiter, otpRequestLimiter, otpVerifyLimiter } from "../middleware/rateLimiters.js";
+import { uploadSinglePhoto } from "../middleware/upload.js";
+import { refreshLimiter, loginLimiter, registerLimiter, otpRequestLimiter, otpVerifyLimiter } from "../middleware/rateLimiters.js";
 import {
   register,
   registerWorker,
@@ -12,6 +13,12 @@ import {
   forgotPassword,
   resetPassword,
   changePassword,
+  updateProfile,
+  uploadProfilePhoto,
+  removeProfilePhoto,
+  refresh,
+  logout,
+  logoutAll,
 } from "../controllers/auth.controller.js";
 
 const router = Router();
@@ -22,6 +29,8 @@ const router = Router();
 router.post("/register", registerLimiter, register); // customers
 router.post("/register-worker", registerLimiter, registerWorker); // service providers
 router.post("/login", loginLimiter, login); // any role
+router.post("/refresh", refreshLimiter, refresh); // cookie-based silent renewal
+router.post("/logout", logout); // idempotent; clears this device's session
 
 // PHASE 10B — email verification / password reset. otpRequestLimiter
 // guards the two "send me a new secret" endpoints (spec section 10: 3
@@ -36,6 +45,16 @@ router.post("/reset-password", otpVerifyLimiter, resetPassword);
 // Authenticated
 router.get("/me", protect, getMe);
 router.post("/change-password", protect, changePassword);
+router.post("/logout-all", protect, logoutAll);
+
+// PHASE 14F — self-service profile management. Every role can update
+// its own name/phone here; role/permissions/verification/rating/etc.
+// remain untouched by this endpoint no matter what is sent (see
+// PROFILE_SELF_EDITABLE_FIELDS in the controller). Workers keep using
+// PATCH /workers/me for their richer, worker-specific fields.
+router.patch("/profile", protect, updateProfile);
+router.post("/profile/photo", protect, uploadSinglePhoto, uploadProfilePhoto);
+router.delete("/profile/photo", protect, removeProfilePhoto);
 
 // Admin / super_admin only — creates "worker", "user", or (super_admin-only) "admin" accounts
 router.post("/staff", protect, authorize("admin"), createStaff);

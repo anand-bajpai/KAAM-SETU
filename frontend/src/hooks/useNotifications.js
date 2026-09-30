@@ -4,6 +4,8 @@ import { useAuth } from "../context/AuthContext";
 import * as notificationService from "../services/notificationService";
 import { ALL_NOTIFICATION_EVENTS } from "../constants/socketEvents";
 
+export const NOTIFICATIONS_CHANGED_EVENT = "kaamsetu:notifications-changed";
+
 /**
  * One reusable hook backing the notification bell for every role (user,
  * worker, admin, super_admin) — the events differ per role only in which
@@ -47,6 +49,13 @@ export function useNotifications() {
 
   useEffect(() => {
     load();
+  }, [load]);
+
+  // The full Notifications page dispatches this after it marks items read,
+  // so the bell badge never drifts from the page.
+  useEffect(() => {
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, load);
+    return () => window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, load);
   }, [load]);
 
   useEffect(() => {

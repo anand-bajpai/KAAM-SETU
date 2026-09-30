@@ -157,8 +157,11 @@ export async function updateCategory({ actingUser, categoryId, name, description
       throw new ServiceError(409, "A category with this name already exists");
     }
 
+    // The slug is the canonical identifier stored on workers' categories
+    // and bookings (see categoryResolver.service.js) — renaming a
+    // category must NOT change it, or every existing worker/booking
+    // reference would silently stop matching. Only the display name changes.
     category.name = name.trim();
-    category.slug = slug;
   }
 
   if (description !== undefined) {

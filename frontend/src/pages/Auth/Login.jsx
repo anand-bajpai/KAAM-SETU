@@ -2,24 +2,40 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth, ROLE_DASHBOARD_PATH } from "../../context/AuthContext";
 import PasswordInput from "../../components/common/PasswordInput";
+import { cn } from "../../utils/cn";
 
+/**
+ * PHASE 14F — single login form supporting both email+password and
+ * phone+password, per the existing backend (POST /auth/login now
+ * accepts `identifier`, detects email vs phone itself). This is the
+ * SAME auth system/endpoint as before — only the identifier field
+ * changed shape, nothing here talks to a second mechanism.
+ */
 function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [form, setForm] = useState({ email: "", password: "" });
+  const [mode, setMode] = useState("email"); // "email" | "phone"
+  const [form, setForm] = useState({ identifier: "", password: "" });
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const handleChange = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
+
+  const switchMode = (nextMode) => {
+    if (nextMode === mode) return;
+    setMode(nextMode);
+    setForm((f) => ({ ...f, identifier: "" }));
+    setError("");
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setSubmitting(true);
     try {
-      const loggedInUser = await login(form);
+      const loggedInUser = await login({ identifier: form.identifier, password: form.password });
       const redirectTo = location.state?.from?.pathname || ROLE_DASHBOARD_PATH[loggedInUser.role] || "/";
       navigate(redirectTo, { replace: true });
     } catch (err) {
@@ -33,14 +49,44 @@ function Login() {
     <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center px-4 py-16">
       <h1 className="mb-6 text-2xl font-semibold text-slate-900">Log in to KaamSetu</h1>
 
+      <div className="mb-5">
+        <p className="mb-2 text-sm font-medium text-slate-700">Login with</p>
+        <div className="inline-flex rounded-lg border border-slate-300 p-1">
+          <button
+            type="button"
+            onClick={() => switchMode("email")}
+            className={cn(
+              "rounded-md px-4 py-1.5 text-sm font-medium transition",
+              mode === "email" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+            )}
+          >
+            Email
+          </button>
+          <button
+            type="button"
+            onClick={() => switchMode("phone")}
+            className={cn(
+              "rounded-md px-4 py-1.5 text-sm font-medium transition",
+              mode === "phone" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+            )}
+          >
+            Phone
+          </button>
+        </div>
+      </div>
+
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Email</label>
+          <label className="mb-1 block text-sm font-medium text-slate-700">
+            {mode === "email" ? "Email" : "Phone Number"}
+          </label>
           <input
-            type="email"
-            name="email"
+            type={mode === "email" ? "email" : "tel"}
+            name="identifier"
             required
-            value={form.email}
+            autoComplete={mode === "email" ? "email" : "tel"}
+            placeholder={mode === "email" ? "you@example.com" : "e.g. 98765 43210"}
+            value={form.identifier}
             onChange={handleChange}
             className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-slate-500"
           />

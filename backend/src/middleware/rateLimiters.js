@@ -134,3 +134,16 @@ export const otpRequestLimiter = rateLimit(OTP_REQUEST_LIMITER_OPTIONS);
 export const otpVerifyLimiter = rateLimit(OTP_VERIFY_LIMITER_OPTIONS);
 
 export default { loginLimiter, registerLimiter, otpRequestLimiter, otpVerifyLimiter };
+
+/**
+ * Silent-refresh limiter. Generous (a busy SPA refreshes every ~15 min per
+ * tab) but bounded so a stolen/guessed cookie cannot be hammered.
+ */
+export const REFRESH_LIMITER_OPTIONS = {
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: "Too many session refresh attempts. Please try again later." },
+};
+export const refreshLimiter = rateLimit(REFRESH_LIMITER_OPTIONS);

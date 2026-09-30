@@ -6,7 +6,7 @@ import { fadeUp } from "../animations/variants";
 
 function WhyChooseUs() {
   return (
-    <section className="py-20 sm:py-28">
+    <section className="section-y">
       <Container>
         <SectionHeading
           eyebrow="Why KaamSetu"
@@ -14,7 +14,7 @@ function WhyChooseUs() {
           subtitle="We built the safeguards you'd want before letting someone into your home."
         />
 
-        <div className="mt-14 grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="mt-8 sm:mt-10 grid sm:grid-cols-3 gap-4 sm:gap-6">
           {WHY_CHOOSE_US.map(({ id, icon: Icon, title, description }, index) => (
             <motion.div
               key={id}
@@ -23,12 +23,12 @@ function WhyChooseUs() {
               viewport={{ once: true, amount: 0.3 }}
               custom={index}
               variants={fadeUp}
-              className="card-surface p-7 hover:shadow-card hover:-translate-y-1"
+              className="card-surface p-5 sm:p-7 hover:shadow-card hover:-translate-y-1"
             >
               <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-orange-50 text-orange-500 text-xl">
                 <Icon aria-hidden="true" />
               </span>
-              <h3 className="mt-5 font-display font-semibold text-lg text-navy-800">{title}</h3>
+              <h3 className="mt-4 font-display font-semibold text-lg text-navy-800">{title}</h3>
               <p className="mt-2 text-sm text-navy-500 leading-relaxed">{description}</p>
             </motion.div>
           ))}

@@ -5,7 +5,7 @@ import { fadeUp, slideInLeft, slideInRight } from "../animations/variants";
 
 function DownloadApp() {
   return (
-    <section className="py-20 sm:py-28 bg-navy-50/50">
+    <section className="section-y bg-navy-50/50">
       <Container>
         <div className="rounded-[2rem] bg-navy-800 overflow-hidden grid lg:grid-cols-2 items-center">
           <motion.div

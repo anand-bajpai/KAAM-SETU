@@ -7,7 +7,7 @@ import { fadeUp } from "../animations/variants";
 
 function Testimonials() {
   return (
-    <section className="py-20 sm:py-28">
+    <section className="section-y">
       <Container>
         <SectionHeading
           eyebrow="Testimonials"
@@ -15,7 +15,7 @@ function Testimonials() {
           subtitle="Real stories from real bookings."
         />
 
-        <div className="mt-14 grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="mt-8 sm:mt-10 swipe-row sm:grid-cols-3 sm:gap-4 lg:gap-6">
           {TESTIMONIALS.map((testimonial, index) => (
             <motion.figure
               key={testimonial.id}
@@ -24,7 +24,7 @@ function Testimonials() {
               viewport={{ once: true, amount: 0.3 }}
               custom={index}
               variants={fadeUp}
-              className="card-surface p-7 flex flex-col hover:shadow-card"
+              className="card-surface p-5 sm:p-7 flex flex-col hover:shadow-card"
             >
               <div className="flex gap-1 text-orange-500" aria-label={`${testimonial.rating} out of 5 stars`}>
                 {Array.from({ length: 5 }).map((_, i) => (

@@ -20,6 +20,15 @@ export const getWorkerProfile = async (workerId) => {
   return data;
 };
 
+// PHASE 14F — worker self-edit (categories, city, bio, skills,
+// experience, address; name/phone also accepted, reusing the
+// existing PATCH /workers/me endpoint rather than adding a second
+// worker-profile-update path).
+export const updateMyWorkerProfile = async (payload) => {
+  const { data } = await apiClient.patch("/workers/me", payload);
+  return data;
+};
+
 // ---- Admin ----
 
 export const getBookingMatchingWorkers = async (bookingId, params) => {

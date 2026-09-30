@@ -1,7 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import * as authService from "../services/authService";
+import { refreshSession } from "../services/api";
+import { getAccessToken, setAccessToken, subscribeToken, onSessionExpired } from "../services/tokenStore";
 
-const TOKEN_KEY = "kaamsetu_token"; // matches the key services/api.js already reads
+// Legacy key: access tokens used to live in localStorage (readable by any
+// injected script). It is only READ once, to migrate an existing session,
+// and is then deleted. Never written again.
+const LEGACY_TOKEN_KEY = "kaamsetu_token";
+// Non-secret hint that a refresh cookie probably exists, so anonymous
+// visitors don't fire a pointless /auth/refresh on every page load.
+const SESSION_HINT_KEY = "kaamsetu_session";
 
 const AuthContext = createContext(null);
 
@@ -19,37 +27,71 @@ export const ROLE_DASHBOARD_PATH = {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
-  // true while we're restoring a session from a stored token on first load
+  const [token, setToken] = useState(() => getAccessToken());
+  // true while we're restoring a session on first load
   const [loading, setLoading] = useState(true);
 
-  const persistToken = (value) => {
-    if (value) {
-      localStorage.setItem(TOKEN_KEY, value);
-    } else {
-      localStorage.removeItem(TOKEN_KEY);
+  // Keep React state in sync with the in-memory token (silent refreshes).
+  useEffect(() => subscribeToken(setToken), []);
+
+  const setSessionHint = (on) => {
+    try {
+      if (on) localStorage.setItem(SESSION_HINT_KEY, "1");
+      else localStorage.removeItem(SESSION_HINT_KEY);
+    } catch {
+      /* storage unavailable (private mode) — refresh is then just attempted less often */
     }
-    setToken(value);
   };
 
-  // Restore session on mount: if a token exists, ask the backend who it
-  // belongs to instead of trusting whatever was last stored locally.
+  // The API layer reports a definitively dead session (refresh failed).
+  useEffect(
+    () =>
+      onSessionExpired(() => {
+        setSessionHint(false);
+        setUser(null);
+      }),
+    []
+  );
+
+  // Restore session on mount, in order: (1) one-time migration of a legacy
+  // localStorage token, (2) the httpOnly refresh cookie. The backend stays
+  // the source of truth for who the user is.
   useEffect(() => {
     let cancelled = false;
 
     async function restore() {
-      const storedToken = localStorage.getItem(TOKEN_KEY);
-      if (!storedToken) {
-        setLoading(false);
-        return;
+      let legacy = null;
+      let hinted = false;
+      try {
+        legacy = localStorage.getItem(LEGACY_TOKEN_KEY);
+        hinted = localStorage.getItem(SESSION_HINT_KEY) === "1";
+        if (legacy) localStorage.removeItem(LEGACY_TOKEN_KEY);
+      } catch {
+        /* ignore */
       }
 
       try {
-        const { user: me } = await authService.getMe();
-        if (!cancelled) setUser(me);
+        if (legacy) {
+          setAccessToken(legacy);
+          try {
+            const { user: me } = await authService.getMe();
+            if (!cancelled) setUser(me);
+            return;
+          } catch {
+            setAccessToken(null); // expired legacy token — fall through to the cookie
+          }
+        }
+
+        if (legacy || hinted) {
+          const { user: me } = await refreshSession();
+          if (!cancelled) {
+            setUser(me);
+            setSessionHint(true);
+          }
+        }
       } catch {
-        // Token invalid/expired — backend is the source of truth, so drop it.
-        if (!cancelled) persistToken(null);
+        setSessionHint(false);
+        setAccessToken(null);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -63,27 +105,33 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (credentials) => {
     const { token: newToken, user: loggedInUser } = await authService.login(credentials);
-    persistToken(newToken);
+    setAccessToken(newToken);
+    setSessionHint(true);
     setUser(loggedInUser);
     return loggedInUser;
   }, []);
 
   const register = useCallback(async (payload) => {
     const { token: newToken, user: newUser } = await authService.registerUser(payload);
-    persistToken(newToken);
+    setAccessToken(newToken);
+    setSessionHint(true);
     setUser(newUser);
     return newUser;
   }, []);
 
   const registerAsWorker = useCallback(async (payload) => {
     const { token: newToken, user: newUser } = await authService.registerWorker(payload);
-    persistToken(newToken);
+    setAccessToken(newToken);
+    setSessionHint(true);
     setUser(newUser);
     return newUser;
   }, []);
 
   const logout = useCallback(() => {
-    persistToken(null);
+    // Revoke the server-side session (best effort), then clear local state.
+    authService.logoutSession().catch(() => {});
+    setAccessToken(null);
+    setSessionHint(false);
     setUser(null);
   }, []);
 

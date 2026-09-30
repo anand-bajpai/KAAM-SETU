@@ -4,10 +4,23 @@ import { notifyAdminsForCity } from "../services/notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES } from "../constants/socketEvents.js";
 import { queueEmail } from "../services/queueService.js";
 import { EMAIL_JOB_TYPES } from "../constants/emailJobs.js";
+import {
+  startSession,
+  rotateSession,
+  revokeSession,
+  revokeAllSessions,
+  refreshCookieOptions,
+  REFRESH_COOKIE_NAME,
+  REFRESH_COOKIE_PATH,
+  SessionError,
+} from "../services/session.service.js";
 import { generateOtp, generateRawToken, hashSecret, safeCompareHash, minutesFromNow } from "../utils/tokens.js";
 import { logAuditAction } from "../utils/auditLogger.js";
 import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "../constants/auditActions.js";
 import logger from "../utils/logger.js";
+import { normalizePhone, isValidPhone, looksLikeEmail } from "../utils/phone.js";
+import cloudinary from "../config/cloudinary.js";
+import { resolveCategories } from "../services/categoryResolver.service.js";
 
 /**
  * ============================================================
@@ -47,8 +60,10 @@ import logger from "../utils/logger.js";
 // JWT CONFIG
 // ============================================================
 
+// Access tokens are short-lived; the httpOnly refresh cookie (see
+// services/session.service.js) renews them silently.
 const JWT_EXPIRES_IN =
-  process.env.JWT_EXPIRES_IN || "7d";
+  process.env.JWT_EXPIRES_IN || "15m";
 
 // ============================================================
 // PHASE 10B — EMAIL VERIFICATION / PASSWORD RESET CONFIG
@@ -57,7 +72,14 @@ const JWT_EXPIRES_IN =
 const OTP_EXPIRES_MINUTES = Number(process.env.OTP_EXPIRES_MINUTES) || 10; // spec section 8: 5–10 min
 const OTP_MAX_ATTEMPTS = Number(process.env.OTP_MAX_ATTEMPTS) || 5; // spec section 9
 const PASSWORD_RESET_EXPIRES_MINUTES = Number(process.env.PASSWORD_RESET_EXPIRES_MINUTES) || 30; // spec section 11: 15–30 min
-const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
+// Base URL used to build links in emails (password reset). Falls back to
+// CLIENT_URL (the documented CORS/frontend origin) so a deployment that only
+// sets CLIENT_URL never emails localhost links. Trailing slash stripped.
+const FRONTEND_URL = (
+  process.env.FRONTEND_URL ||
+  process.env.CLIENT_URL ||
+  "http://localhost:5173"
+).replace(/\/+$/, "");
 
 // Generic, non-enumerating responses (spec section 24: forgot-password
 // and resend-verification must never reveal whether an email exists).
@@ -113,7 +135,7 @@ const getSafeUser = (user) => {
 // SEND AUTH RESPONSE
 // ============================================================
 
-const sendAuthResponse = (
+const sendAuthResponse = async (
   res,
   statusCode,
   user,
@@ -121,6 +143,10 @@ const sendAuthResponse = (
   extra = {}
 ) => {
   const token = generateToken(user);
+  // Starts a refresh-token session and sets it as an httpOnly cookie.
+  // res.req is set by Express, so call sites did not need a new argument.
+  const refreshToken = await startSession(user, res.req);
+  res.cookie(REFRESH_COOKIE_NAME, refreshToken, refreshCookieOptions());
 
   return res.status(statusCode).json({
     success: true,
@@ -147,6 +173,26 @@ const findExistingUser = async (email) => {
   return User.findOne({
     email: normalizeEmail(email),
   });
+};
+
+// ============================================================
+// CHECK DUPLICATE PHONE — PHASE 14F
+// ============================================================
+//
+// Phone stays optional (empty string is never treated as a
+// duplicate — otherwise every phone-less account would collide with
+// every other). excludeUserId lets updateProfile() check "does
+// anyone ELSE already have this number" without tripping on the
+// user's own unchanged value.
+// ============================================================
+
+const findExistingPhone = async (normalizedPhone, excludeUserId = null) => {
+  if (!normalizedPhone) return null;
+  const query = { phone: normalizedPhone };
+  if (excludeUserId) {
+    query._id = { $ne: excludeUserId };
+  }
+  return User.findOne(query);
 };
 
 // ============================================================
@@ -231,13 +277,21 @@ export const register = async (req, res, next) => {
     }
 
     // --------------------------------------------------------
-    // Normalize email
+    // Normalize email + phone
     // --------------------------------------------------------
 
     const normalizedEmail = normalizeEmail(email);
+    const normalizedPhone = normalizePhone(phone);
+
+    if (!isValidPhone(normalizedPhone)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid phone number",
+      });
+    }
 
     // --------------------------------------------------------
-    // Check duplicate email
+    // Check duplicate email / phone
     // --------------------------------------------------------
 
     const existingUser =
@@ -251,6 +305,15 @@ export const register = async (req, res, next) => {
       });
     }
 
+    const existingPhoneUser = await findExistingPhone(normalizedPhone);
+
+    if (existingPhoneUser) {
+      return res.status(409).json({
+        success: false,
+        message: "An account with this phone number already exists",
+      });
+    }
+
     // --------------------------------------------------------
     // Create USER
     // --------------------------------------------------------
@@ -258,7 +321,7 @@ export const register = async (req, res, next) => {
     const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
-      phone: phone?.trim() || "",
+      phone: normalizedPhone,
       password,
 
       // IMPORTANT:
@@ -287,7 +350,7 @@ export const register = async (req, res, next) => {
     // Response
     // --------------------------------------------------------
 
-    return sendAuthResponse(
+    return await sendAuthResponse(
       res,
       201,
       user,
@@ -365,14 +428,30 @@ export const registerWorker = async (
       });
     }
 
+    // Canonicalize categories (slug form, validated against the active
+    // Category collection) so worker matching by exact string works.
+    const categoryResult = await resolveCategories(categories);
+    if (!categoryResult.ok) {
+      return res.status(400).json({ success: false, message: categoryResult.message });
+    }
+    const resolvedCategories = categoryResult.categories;
+
     // --------------------------------------------------------
-    // Normalize email
+    // Normalize email + phone
     // --------------------------------------------------------
 
     const normalizedEmail = normalizeEmail(email);
+    const normalizedPhone = normalizePhone(phone);
+
+    if (!isValidPhone(normalizedPhone)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid phone number",
+      });
+    }
 
     // --------------------------------------------------------
-    // Duplicate email
+    // Duplicate email / phone
     // --------------------------------------------------------
 
     const existingUser =
@@ -386,6 +465,15 @@ export const registerWorker = async (
       });
     }
 
+    const existingPhoneUser = await findExistingPhone(normalizedPhone);
+
+    if (existingPhoneUser) {
+      return res.status(409).json({
+        success: false,
+        message: "An account with this phone number already exists",
+      });
+    }
+
     // --------------------------------------------------------
     // Create WORKER
     // --------------------------------------------------------
@@ -393,7 +481,7 @@ export const registerWorker = async (
     const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
-      phone: phone?.trim() || "",
+      phone: normalizedPhone,
       password,
 
       role: "worker",
@@ -405,9 +493,7 @@ export const registerWorker = async (
       isVerified: false,
 
       workerProfile: {
-        categories: categories.map((item) =>
-          String(item).trim().toLowerCase()
-        ),
+        categories: resolvedCategories,
 
         skills: Array.isArray(skills)
           ? skills.map((item) =>
@@ -488,7 +574,7 @@ export const registerWorker = async (
     // Response
     // --------------------------------------------------------
 
-    return sendAuthResponse(
+    return await sendAuthResponse(
       res,
       201,
       user,
@@ -543,29 +629,44 @@ export const login = async (
   next
 ) => {
   try {
+    // --------------------------------------------------------
+    // PHASE 14F — email OR phone login, one login form/endpoint.
+    //
+    // `identifier` is the new, preferred field (frontend Login.jsx
+    // sends it), but `email` is still accepted on its own so nothing
+    // that already calls this endpoint with { email, password }
+    // breaks (spec: "Do NOT create a second authentication
+    // mechanism" / preserve existing API contracts).
+    // --------------------------------------------------------
+
     const {
+      identifier,
       email,
+      phone,
       password,
     } = req.body;
+
+    const rawIdentifier = identifier || email || phone;
 
     // --------------------------------------------------------
     // Validate input
     // --------------------------------------------------------
 
-    if (!email || !password) {
+    if (!rawIdentifier || !password) {
       return res.status(400).json({
         success: false,
         message:
-          "Email and password are required",
+          "Email/phone and password are required",
       });
     }
 
     // --------------------------------------------------------
-    // Normalize email
+    // Decide email vs phone, normalize accordingly
     // --------------------------------------------------------
 
-    const normalizedEmail =
-      normalizeEmail(email);
+    const usingEmail = looksLikeEmail(rawIdentifier);
+    const normalizedEmail = usingEmail ? normalizeEmail(rawIdentifier) : null;
+    const normalizedPhone = usingEmail ? null : normalizePhone(rawIdentifier);
 
     // --------------------------------------------------------
     // Find user
@@ -575,21 +676,25 @@ export const login = async (
     // Therefore select it explicitly.
     //
 
-    const user = await User.findOne({
-      email: normalizedEmail,
-    }).select("+password");
+    const user = usingEmail
+      ? await User.findOne({ email: normalizedEmail }).select("+password")
+      : await User.findOne({ phone: normalizedPhone }).select("+password");
 
     // --------------------------------------------------------
     // Invalid credentials
     // --------------------------------------------------------
 
     if (!user) {
-      auditLoginAttempt(req, { user: null, success: false, reason: "no_account_for_email", normalizedEmail });
+      auditLoginAttempt(req, {
+        user: null,
+        success: false,
+        reason: usingEmail ? "no_account_for_email" : "no_account_for_phone",
+        normalizedEmail: normalizedEmail || normalizedPhone,
+      });
 
       return res.status(401).json({
         success: false,
-        message:
-          "Invalid email or password",
+        message: usingEmail ? "Invalid email or password" : "Invalid phone number or password",
       });
     }
 
@@ -598,7 +703,7 @@ export const login = async (
     // --------------------------------------------------------
 
     if (!user.isActive) {
-      auditLoginAttempt(req, { user, success: false, reason: "account_deactivated", normalizedEmail });
+      auditLoginAttempt(req, { user, success: false, reason: "account_deactivated", normalizedEmail: normalizedEmail || normalizedPhone });
 
       return res.status(403).json({
         success: false,
@@ -615,12 +720,11 @@ export const login = async (
       await user.comparePassword(password);
 
     if (!passwordMatch) {
-      auditLoginAttempt(req, { user, success: false, reason: "invalid_password", normalizedEmail });
+      auditLoginAttempt(req, { user, success: false, reason: "invalid_password", normalizedEmail: normalizedEmail || normalizedPhone });
 
       return res.status(401).json({
         success: false,
-        message:
-          "Invalid email or password",
+        message: usingEmail ? "Invalid email or password" : "Invalid phone number or password",
       });
     }
 
@@ -636,7 +740,7 @@ export const login = async (
      */
     await user.save();
 
-    auditLoginAttempt(req, { user, success: true, normalizedEmail });
+    auditLoginAttempt(req, { user, success: true, normalizedEmail: normalizedEmail || normalizedPhone });
 
     // --------------------------------------------------------
     // PHASE 10B — email verification status
@@ -703,7 +807,7 @@ export const login = async (
     // Response
     // --------------------------------------------------------
 
-    return sendAuthResponse(
+    return await sendAuthResponse(
       res,
       200,
       user,
@@ -760,6 +864,220 @@ export const getMe = async (
 
     return res.status(200).json({
       success: true,
+      user: getSafeUser(user),
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// ============================================================
+// UPDATE PROFILE (SELF) — PHASE 14F
+// ============================================================
+//
+// PATCH /api/v1/auth/profile
+//
+// One self-service endpoint for the basic identity fields every
+// role shares (name, phone) — customer/admin/super_admin never had
+// any profile-edit endpoint before this phase. Workers can also use
+// this for name/phone, but keep using the existing, richer
+// PATCH /workers/me for worker-specific fields (categories, skills,
+// city, bio, experience, address) — this endpoint deliberately does
+// NOT duplicate that logic.
+//
+// Never editable here (spec section 21/8/9): role, permissions,
+// verification status, rating, completedJobs, earnings, or any
+// other admin/server-controlled field. Only name + phone are ever
+// read from req.body.
+// ============================================================
+
+const PROFILE_SELF_EDITABLE_FIELDS = ["name", "phone"];
+
+export const updateProfile = async (req, res, next) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ success: false, message: "Authentication required" });
+    }
+
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    const { name, phone } = req.body;
+    const updates = {};
+
+    if (name !== undefined) {
+      const trimmedName = String(name).trim();
+      if (trimmedName.length < 2) {
+        return res.status(400).json({ success: false, message: "Name must contain at least 2 characters" });
+      }
+      updates.name = trimmedName;
+    }
+
+    if (phone !== undefined) {
+      const normalizedPhone = normalizePhone(phone);
+      if (!isValidPhone(normalizedPhone)) {
+        return res.status(400).json({ success: false, message: "Please provide a valid phone number" });
+      }
+
+      if (normalizedPhone) {
+        const existingPhoneUser = await findExistingPhone(normalizedPhone, user._id);
+        if (existingPhoneUser) {
+          return res.status(409).json({ success: false, message: "An account with this phone number already exists" });
+        }
+      }
+
+      updates.phone = normalizedPhone;
+    }
+
+    // Only ever touches the allow-listed fields above — never role,
+    // permissions, verification status, or any other protected field,
+    // no matter what else is present in req.body.
+    for (const field of PROFILE_SELF_EDITABLE_FIELDS) {
+      if (updates[field] !== undefined) {
+        user[field] = updates[field];
+      }
+    }
+
+    await user.save();
+
+    logAuditAction(req, {
+      action: AUDIT_ACTIONS.USER_UPDATED,
+      resourceType: AUDIT_RESOURCE_TYPES.USER,
+      resourceId: user._id,
+      description: "User updated their own profile",
+      actor: user,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile updated",
+      user: getSafeUser(user),
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// ============================================================
+// PROFILE PHOTO UPLOAD — PHASE 14F
+// ============================================================
+//
+// POST /api/v1/auth/profile/photo
+//
+// Reuses the existing (already-configured, previously-unwired)
+// Cloudinary client from config/cloudinary.js — no new upload
+// provider introduced. Multer (already a dependency — see
+// server.js's PHASE 10A comment noting it was added for exactly
+// this future use) buffers the file in memory via
+// middleware/upload.js; nothing is ever written to local disk or
+// stored as binary in MongoDB — only the resulting Cloudinary URL
+// is persisted on `profileImage`.
+//
+// If Cloudinary credentials are not configured in this environment,
+// this returns 503 rather than pretending the upload succeeded —
+// per the "never fake PASS" rule, callers (and the frontend) can
+// detect and surface that clearly instead of silently failing.
+// ============================================================
+
+const isCloudinaryConfigured = () =>
+  Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
+
+export const uploadProfilePhoto = async (req, res, next) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ success: false, message: "Authentication required" });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: "No image file provided" });
+    }
+
+    if (!isCloudinaryConfigured()) {
+      return res.status(503).json({
+        success: false,
+        message: "Image upload is not available — Cloudinary is not configured in this environment.",
+      });
+    }
+
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    const uploadResult = await new Promise((resolve, reject) => {
+      const stream = cloudinary.uploader.upload_stream(
+        {
+          folder: "kaamsetu/profile-photos",
+          public_id: String(user._id),
+          overwrite: true,
+          resource_type: "image",
+          transformation: [{ width: 512, height: 512, crop: "fill", gravity: "face" }],
+        },
+        (error, result) => {
+          if (error) return reject(error);
+          resolve(result);
+        }
+      );
+      stream.end(req.file.buffer);
+    });
+
+    user.profileImage = uploadResult.secure_url;
+    await user.save();
+
+    logAuditAction(req, {
+      action: AUDIT_ACTIONS.USER_UPDATED,
+      resourceType: AUDIT_RESOURCE_TYPES.USER,
+      resourceId: user._id,
+      description: "User updated their profile photo",
+      actor: user,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile photo updated",
+      user: getSafeUser(user),
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// ============================================================
+// PROFILE PHOTO REMOVAL — PHASE 14F
+// ============================================================
+//
+// DELETE /api/v1/auth/profile/photo
+// ============================================================
+
+export const removeProfilePhoto = async (req, res, next) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ success: false, message: "Authentication required" });
+    }
+
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    if (isCloudinaryConfigured() && user.profileImage) {
+      // Best-effort cleanup — a failed destroy must never block the
+      // user from clearing their own profile photo.
+      try {
+        await cloudinary.uploader.destroy(`kaamsetu/profile-photos/${user._id}`);
+      } catch (destroyError) {
+        logger.error("Cloudinary photo destroy failed", { error: destroyError.message, userId: user._id });
+      }
+    }
+
+    user.profileImage = "";
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile photo removed",
       user: getSafeUser(user),
     });
   } catch (error) {
@@ -1046,8 +1364,13 @@ export const createStaff = async (
         });
       }
 
+      const categoryResult = await resolveCategories(categories);
+      if (!categoryResult.ok) {
+        return res.status(400).json({ success: false, message: categoryResult.message });
+      }
+
       userData.workerProfile = {
-        categories,
+        categories: categoryResult.categories,
 
         skills: Array.isArray(skills)
           ? skills
@@ -1426,6 +1749,7 @@ export const resetPassword = async (req, res, next) => {
     user.passwordResetExpires = null;
 
     await user.save();
+    await revokeAllSessions(user._id);
 
     logAuditAction(req, {
       action: AUDIT_ACTIONS.PASSWORD_RESET,
@@ -1523,6 +1847,10 @@ export const changePassword = async (req, res, next) => {
     user.password = newPassword;
     await user.save();
 
+    // Sign out every other device, then keep this one signed in.
+    await revokeAllSessions(user._id);
+    res.cookie(REFRESH_COOKIE_NAME, await startSession(user, req), refreshCookieOptions());
+
     logAuditAction(req, {
       action: AUDIT_ACTIONS.PASSWORD_CHANGED,
       resourceType: AUDIT_RESOURCE_TYPES.USER,
@@ -1534,6 +1862,71 @@ export const changePassword = async (req, res, next) => {
       success: true,
       message: "Password changed successfully",
     });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// ============================================================
+// REFRESH / LOGOUT
+// ============================================================
+//
+// POST /api/v1/auth/refresh   — cookie only; requires the
+//   X-Requested-With header so a cross-site form post cannot trigger it
+//   (a custom header forces a CORS preflight, which only allow-listed
+//   origins pass).
+// POST /api/v1/auth/logout    — revokes this device's session.
+// POST /api/v1/auth/logout-all — protected; revokes every session.
+
+const clearRefreshCookie = (res) => {
+  const { maxAge, ...options } = refreshCookieOptions();
+  res.clearCookie(REFRESH_COOKIE_NAME, { ...options, path: REFRESH_COOKIE_PATH });
+};
+
+export const refresh = async (req, res, next) => {
+  try {
+    if (!req.headers["x-requested-with"]) {
+      return res.status(400).json({ success: false, message: "Missing X-Requested-With header" });
+    }
+    const raw = req.cookies?.[REFRESH_COOKIE_NAME];
+    const { user, refreshToken } = await rotateSession(raw, req);
+    res.cookie(REFRESH_COOKIE_NAME, refreshToken, refreshCookieOptions());
+    return res.status(200).json({
+      success: true,
+      token: generateToken(user),
+      user: getSafeUser(user),
+    });
+  } catch (error) {
+    if (error instanceof SessionError) {
+      // A definitive rejection clears the dead cookie; a race keeps it.
+      if (error.code !== "REFRESH_IN_PROGRESS") clearRefreshCookie(res);
+      return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message });
+    }
+    return next(error);
+  }
+};
+
+export const logout = async (req, res, next) => {
+  try {
+    await revokeSession(req.cookies?.[REFRESH_COOKIE_NAME]);
+    clearRefreshCookie(res);
+    return res.status(200).json({ success: true, message: "Logged out" });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const logoutAll = async (req, res, next) => {
+  try {
+    await revokeAllSessions(req.user._id);
+    clearRefreshCookie(res);
+    logAuditAction(req, {
+      action: AUDIT_ACTIONS.LOGOUT,
+      resourceType: AUDIT_RESOURCE_TYPES.AUTH,
+      resourceId: req.user._id,
+      description: "User signed out of all devices",
+    });
+    return res.status(200).json({ success: true, message: "Signed out of all devices" });
   } catch (error) {
     return next(error);
   }

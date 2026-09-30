@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useAuth } from "./AuthContext";
 import { connectSocket, disconnectSocket } from "../services/socketService";
+import { refreshSession } from "../services/api";
 
 const SocketContext = createContext(null);
 
@@ -11,30 +12,34 @@ const SocketContext = createContext(null);
  * there is no separate/parallel auth flow for real-time.
  */
 export function SocketProvider({ children }) {
-  const { token, isAuthenticated } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const userId = user?._id || user?.id;
   const [socket, setSocket] = useState(null);
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
-    if (!isAuthenticated || !token) {
+    if (!isAuthenticated || !userId) {
       disconnectSocket();
       setSocket(null);
       setConnected(false);
       return undefined;
     }
 
-    const s = connectSocket(token);
+    const s = connectSocket(userId);
     setSocket(s);
     setConnected(s.connected);
 
     const handleConnect = () => setConnected(true);
     const handleDisconnect = () => setConnected(false);
     const handleConnectError = (err) => {
-      // Expected/benign on an expired or invalid token — AuthContext will
-      // drop the token on its own next getMe() failure. Just log for now.
-      // eslint-disable-next-line no-console
-      console.warn("[Socket.IO] connect_error:", err?.message);
       setConnected(false);
+      // Expired access token: renew it via the refresh cookie, then retry.
+      // If the session is truly gone, the API layer signs the user out.
+      if (/expired|invalid/i.test(err?.message || "")) {
+        refreshSession()
+          .then(() => s.connect())
+          .catch(() => {});
+      }
     };
 
     s.on("connect", handleConnect);
@@ -46,7 +51,7 @@ export function SocketProvider({ children }) {
       s.off("disconnect", handleDisconnect);
       s.off("connect_error", handleConnectError);
     };
-  }, [token, isAuthenticated]);
+  }, [userId, isAuthenticated]);
 
   // Belt-and-braces: fully tear down if the provider itself unmounts.
   useEffect(() => {

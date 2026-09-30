@@ -102,9 +102,14 @@ function RecentBookingCard() {
           {BOOKING_STATUS_LABEL[booking.status] || booking.status}
         </span>
       </div>
-      <a href="#bookings" className="mt-3 inline-block text-xs font-medium text-slate-600 underline">
-        View in your bookings ↓
-      </a>
+      <div className="mt-3 flex flex-wrap gap-4">
+        <Link to={`/bookings/${booking._id}`} className="text-xs font-medium text-slate-900 underline">
+          View details
+        </Link>
+        <a href="#bookings" className="text-xs font-medium text-slate-600 underline">
+          All bookings ↓
+        </a>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import * as bookingService from "../../services/bookingService";
 import * as paymentService from "../../services/paymentService";
 import { useSocket } from "../../context/SocketContext";
@@ -32,6 +33,10 @@ const TONE_CLASSES = {
   blue: "bg-blue-600 hover:bg-blue-700",
 };
 
+// Mirrors backend/src/utils/bookingPrice.js MAX_BOOKING_PRICE — UX only,
+// the server is the authority and re-validates.
+const MAX_PRICE = 100000;
+
 const ACTION_FN = {
   accept: bookingService.acceptBooking,
   reject: bookingService.rejectBooking,
@@ -52,6 +57,11 @@ function WorkerJobsPanel({ isApproved }) {
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [actioningId, setActioningId] = useState(null);
+  // Completing a job requires the worker to enter the final price first
+  // (the server rejects completion without one and derives the payable
+  // amount from it). `pricingId` is the booking whose price form is open.
+  const [pricingId, setPricingId] = useState(null);
+  const [priceInput, setPriceInput] = useState("");
 
   const load = async () => {
     setLoading(true);
@@ -95,6 +105,31 @@ function WorkerJobsPanel({ isApproved }) {
       setBookings((prev) => prev.map((b) => (b._id === id ? booking : b)));
     } catch (err) {
       setActionError(err?.response?.data?.message || "Action failed.");
+    } finally {
+      setActioningId(null);
+    }
+  };
+
+  const handleCompleteWithPrice = async (id) => {
+    const trimmed = priceInput.trim();
+    if (!/^\d+(\.\d{1,2})?$/.test(trimmed) || Number(trimmed) <= 0) {
+      setActionError("Enter a valid final price greater than 0 (up to 2 decimal places).");
+      return;
+    }
+    if (Number(trimmed) > MAX_PRICE) {
+      setActionError(`Price cannot exceed ₹${MAX_PRICE}.`);
+      return;
+    }
+
+    setActionError("");
+    setActioningId(id);
+    try {
+      const { booking } = await bookingService.completeBooking(id, Number(trimmed));
+      setBookings((prev) => prev.map((b) => (b._id === id ? booking : b)));
+      setPricingId(null);
+      setPriceInput("");
+    } catch (err) {
+      setActionError(err?.response?.data?.message || "Could not complete the job.");
     } finally {
       setActioningId(null);
     }
@@ -196,12 +231,24 @@ function WorkerJobsPanel({ isApproved }) {
                     {BOOKING_STATUS_LABEL[b.status] || b.status}
                   </span>
 
+                  <Link to={`/bookings/${b._id}`} className="text-xs font-medium text-slate-600 underline">
+                    View details
+                  </Link>
+
                   <div className="flex gap-2">
                     {actions.map((action) => (
                       <button
                         key={action.key}
                         disabled={actioningId === b._id}
-                        onClick={() => handleAction(b._id, action.key)}
+                        onClick={() => {
+                          if (action.key === "complete") {
+                            setActionError("");
+                            setPriceInput("");
+                            setPricingId(b._id);
+                          } else {
+                            handleAction(b._id, action.key);
+                          }
+                        }}
                         className={`rounded-lg px-3 py-1.5 text-xs font-medium text-white transition disabled:opacity-60 ${
                           TONE_CLASSES[action.tone]
                         }`}
@@ -209,6 +256,42 @@ function WorkerJobsPanel({ isApproved }) {
                         {actioningId === b._id ? "…" : action.label}
                       </button>
                     ))}
+
+                    {pricingId === b._id && b.status === "in_progress" && (
+                      <div className="flex items-center gap-2">
+                        <label htmlFor={`price-${b._id}`} className="sr-only">
+                          Final price in rupees
+                        </label>
+                        <span className="text-sm text-slate-500">₹</span>
+                        <input
+                          id={`price-${b._id}`}
+                          type="text"
+                          inputMode="decimal"
+                          value={priceInput}
+                          onChange={(e) => setPriceInput(e.target.value)}
+                          placeholder="Final price"
+                          className="w-28 rounded-lg border border-slate-300 px-2 py-1 text-sm"
+                        />
+                        <button
+                          disabled={actioningId === b._id}
+                          onClick={() => handleCompleteWithPrice(b._id)}
+                          className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-green-700 disabled:opacity-60"
+                        >
+                          {actioningId === b._id ? "…" : "Confirm & complete"}
+                        </button>
+                        <button
+                          disabled={actioningId === b._id}
+                          onClick={() => {
+                            setPricingId(null);
+                            setPriceInput("");
+                            setActionError("");
+                          }}
+                          className="text-xs text-slate-500 underline"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
 
                     {canCollectCash && (
                       <button

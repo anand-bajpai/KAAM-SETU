@@ -1,77 +1,75 @@
-function formatMoney(amount) {
-  if (amount === undefined || amount === null) return "—";
-  return `₹${Number(amount).toLocaleString("en-IN")}`;
-}
-
-function formatNumber(value) {
-  if (value === undefined || value === null) return "—";
-  return Number(value).toLocaleString("en-IN");
-}
-
-function Card({ label, value, accent }) {
-  return (
-    <div className="rounded-lg border border-slate-200 p-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold ${accent || "text-slate-900"}`}>{value}</p>
-    </div>
-  );
-}
+import {
+  FiAlertCircle,
+  FiBriefcase,
+  FiClock,
+  FiCreditCard,
+  FiDollarSign,
+  FiLayers,
+  FiPercent,
+  FiShield,
+  FiUserCheck,
+  FiUserPlus,
+  FiUsers,
+} from "react-icons/fi";
+import { StatCard, formatCount, formatMoney, formatMoneyCompact } from "./ui";
 
 /**
- * ============================================================
- * DASHBOARD KPI CARDS — PHASE 9D
- * ============================================================
- * Reads only from the `stats` object returned by GET /admin/dashboard
- * (backend/src/services/dashboard.service.js) — never recalculates,
- * sums, or derives a number client-side (spec section 26).
- *
- * `stats.scope` ("city" | "global") decides which extra cards render
- * (Total Admins / Total Services / Revenue only make sense for
- * super_admin's global view) — the same field the backend already
- * includes for exactly this purpose.
- * ============================================================
+ * KPI cards — reads only from the `stats` object returned by
+ * GET /admin/dashboard; never recalculates anything client-side.
+ * Booking counts moved to the "Booking pipeline" bar in the
+ * overview panel (5 near-identical number cards → 1 visual).
  */
 function DashboardKpiCards({ stats }) {
   if (!stats) return null;
 
   const isGlobal = stats.scope === "global";
-  const { users, workers, bookings, complaints, payments, commission } = stats;
+  const { users, workers, complaints, payments, commission } = stats;
+
+  const money = (label, amount, icon, tone) => ({
+    label,
+    value: formatMoneyCompact(amount),
+    title: formatMoney(amount),
+    icon,
+    tone,
+  });
+
+  const cards = isGlobal
+    ? [
+        money("Total revenue", stats.revenue?.total, FiDollarSign, "green"),
+        money("Platform commission", stats.revenue?.platformCommission, FiPercent, "orange"),
+        money("Worker earnings", stats.revenue?.workerEarnings, FiBriefcase, "blue"),
+        money("Pending commission", commission?.pending, FiClock, "amber"),
+        money("Cash settlement pending", stats.cashSettlement?.pending, FiCreditCard, "amber"),
+        { label: "Total users", value: formatCount(users?.total), icon: FiUsers, tone: "navy" },
+        { label: "Total workers", value: formatCount(workers?.total), icon: FiBriefcase, tone: "navy" },
+        { label: "Active workers", value: formatCount(workers?.active), icon: FiUserCheck, tone: "green" },
+        { label: "Pending verification", value: formatCount(workers?.pending), icon: FiShield, tone: "amber" },
+        { label: "Open complaints", value: formatCount(complaints?.open), icon: FiAlertCircle, tone: "red" },
+        { label: "Admins", value: formatCount(stats.admins?.total), icon: FiUserPlus, tone: "purple" },
+        {
+          label: "Services",
+          value: formatCount(stats.services?.total),
+          sub: `${formatCount(stats.services?.active)} active`,
+          icon: FiLayers,
+          tone: "blue",
+        },
+      ]
+    : [
+        { label: "Total users", value: formatCount(users?.total), icon: FiUsers, tone: "navy" },
+        { label: "Total workers", value: formatCount(workers?.total), icon: FiBriefcase, tone: "navy" },
+        { label: "Active workers", value: formatCount(workers?.active), icon: FiUserCheck, tone: "green" },
+        { label: "Pending verification", value: formatCount(workers?.pending), icon: FiShield, tone: "amber" },
+        { label: "Open complaints", value: formatCount(complaints?.open), icon: FiAlertCircle, tone: "red" },
+        { label: "Pending payments", value: formatCount(payments?.pending), icon: FiClock, tone: "amber" },
+        { label: "Cash payments pending", value: formatCount(payments?.cashPending), icon: FiCreditCard, tone: "amber" },
+        money("Commission pending", commission?.pending, FiPercent, "orange"),
+      ];
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <Card label="Total Users" value={formatNumber(users?.total)} />
-      <Card label="Total Workers" value={formatNumber(workers?.total)} />
-      <Card label="Active Workers" value={formatNumber(workers?.active)} accent="text-green-600" />
-      <Card label="Pending Worker Verification" value={formatNumber(workers?.pending)} accent="text-amber-600" />
-
-      {isGlobal && <Card label="Total Admins" value={formatNumber(stats.admins?.total)} />}
-      {isGlobal && <Card label="Total Services" value={formatNumber(stats.services?.total)} />}
-      {isGlobal && <Card label="Active Services" value={formatNumber(stats.services?.active)} accent="text-green-600" />}
-
-      <Card label="Today's Bookings" value={formatNumber(bookings?.today)} />
-      <Card label="Pending Bookings" value={formatNumber(bookings?.pending)} accent="text-amber-600" />
-      <Card label="Accepted Bookings" value={formatNumber(bookings?.accepted)} />
-      <Card label="In-Progress Bookings" value={formatNumber(bookings?.inProgress)} accent="text-purple-600" />
-      <Card label="Completed Bookings" value={formatNumber(bookings?.completed)} accent="text-green-600" />
-      <Card label="Cancelled Bookings" value={formatNumber(bookings?.cancelled)} accent="text-slate-500" />
-
-      <Card label="Open Complaints" value={formatNumber(complaints?.open)} accent="text-red-600" />
-
-      {isGlobal ? (
-        <>
-          <Card label="Total Revenue" value={formatMoney(stats.revenue?.total)} />
-          <Card label="Worker Earnings" value={formatMoney(stats.revenue?.workerEarnings)} />
-          <Card label="Platform Commission" value={formatMoney(stats.revenue?.platformCommission)} />
-          <Card label="Pending Commission" value={formatMoney(commission?.pending)} accent="text-amber-600" />
-          <Card label="Cash Settlement Pending" value={formatMoney(stats.cashSettlement?.pending)} accent="text-amber-600" />
-        </>
-      ) : (
-        <>
-          <Card label="Pending Payments" value={formatNumber(payments?.pending)} accent="text-amber-600" />
-          <Card label="Cash Payments Pending" value={formatNumber(payments?.cashPending)} accent="text-amber-600" />
-          <Card label="Commission Pending" value={formatMoney(commission?.pending)} accent="text-amber-600" />
-        </>
-      )}
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 sm:gap-4">
+      {cards.map((c) => (
+        <StatCard key={c.label} {...c} />
+      ))}
     </div>
   );
 }

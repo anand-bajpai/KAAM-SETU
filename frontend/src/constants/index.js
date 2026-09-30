@@ -57,38 +57,20 @@ export const WHY_CHOOSE_US = [
   {
     id: "verified",
     icon: FiShield,
-    title: "Verified Workers",
-    description: "Every professional completes a strict multi-step verification before joining.",
+    title: "Verified & Background Checked",
+    description: "Every professional passes ID, police and skill verification before taking a single booking.",
   },
   {
-    id: "background",
-    icon: FiShield,
-    title: "Background Checked",
-    description: "Police verification and identity checks for complete peace of mind.",
-  },
-  {
-    id: "affordable",
+    id: "pricing",
     icon: FiTool,
-    title: "Affordable Pricing",
-    description: "Fair, market-tested rates with zero hidden charges.",
+    title: "Fair, Transparent Pricing",
+    description: "Market-tested rates and the full estimate upfront — no hidden charges, no surprises on the bill.",
   },
   {
     id: "warranty",
     icon: FiLayers,
     title: "Service Warranty",
     description: "Every job comes with a workmanship warranty — redo it free if it's not right.",
-  },
-  {
-    id: "emergency",
-    icon: FiZap,
-    title: "Emergency Booking",
-    description: "Urgent issue? Get a verified worker at your door in 30 minutes.",
-  },
-  {
-    id: "transparent",
-    icon: FiGrid,
-    title: "Transparent Pricing",
-    description: "See the full cost estimate upfront — no surprises on the bill.",
   },
 ];
 
@@ -224,22 +206,20 @@ export const FAQS = [
 
 export const FOOTER_LINKS = {
   company: [
-    { label: "About Us", href: "#" },
-    { label: "Careers", href: "#" },
-    { label: "Press", href: "#" },
-    { label: "Blog", href: "#" },
+    { label: "About Us", href: "/about" },
+    { label: "Find a Worker", href: "/workers/search" },
+    { label: "Become a Partner", href: "/register-worker" },
   ],
   support: [
-    { label: "Help Center", href: "#" },
-    { label: "Safety", href: "#" },
-    { label: "Contact Us", href: "#" },
-    { label: "Emergency Booking", href: "#emergency" },
+    { label: "Help Center", href: "/contact" },
+    { label: "Contact Us", href: "/contact" },
+    { label: "Emergency Booking", href: "/#emergency" },
   ],
   legal: [
-    { label: "Terms of Service", href: "#" },
-    { label: "Privacy Policy", href: "#" },
-    { label: "Refund Policy", href: "#" },
-    { label: "Worker Agreement", href: "#" },
+    { label: "Terms of Service", href: "/terms" },
+    { label: "Privacy Policy", href: "/privacy" },
+    { label: "Refund Policy", href: "/refund-policy" },
+    { label: "Worker Agreement", href: "/worker-agreement" },
   ],
 };
 

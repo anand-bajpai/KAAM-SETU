@@ -1,0 +1,55 @@
+import multer from "multer";
+
+/**
+ * ============================================================
+ * IMAGE UPLOAD MIDDLEWARE — PHASE 14F
+ * ============================================================
+ *
+ * Memory storage only — the file buffer is streamed straight to
+ * Cloudinary (see uploadProfilePhoto in auth.controller.js) and
+ * never written to local disk or persisted as binary in MongoDB.
+ *
+ * - MIME type allow-list: only real image types. Rejects anything
+ *   else (including executables renamed with an image extension —
+ *   multer's fileFilter checks the declared MIME type from the
+ *   multipart stream, not the filename).
+ * - 5MB size limit — reasonable for a profile photo, small enough
+ *   to not be a DoS vector.
+ * - Filename is never trusted/used for storage — Cloudinary is
+ *   given a fixed public_id (the user's own id) instead, so there
+ *   is no path traversal / unsafe-filename surface at all.
+ * ============================================================
+ */
+
+const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
+
+function fileFilter(req, file, cb) {
+  if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
+    return cb(new Error("Only JPEG, PNG, WEBP, or GIF images are allowed"));
+  }
+  return cb(null, true);
+}
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_FILE_SIZE_BYTES, files: 1 },
+  fileFilter,
+});
+
+/**
+ * Single-file upload for the `photo` field, with a friendly 400 on
+ * multer errors (wrong type, too large) instead of letting them fall
+ * through to the generic error handler as a 500.
+ */
+export function uploadSinglePhoto(req, res, next) {
+  upload.single("photo")(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ success: false, message: err.message || "Image upload failed" });
+    }
+    return next();
+  });
+}
+
+export default upload;

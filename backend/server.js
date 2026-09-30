@@ -3,6 +3,7 @@ import http from "http";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+import cookieParser from "cookie-parser";
 import rateLimit from "express-rate-limit";
 
 import mongoose from "mongoose";
@@ -135,6 +136,7 @@ app.use(
     credentials: true,
   })
 );
+app.use(cookieParser());
 // `verify` stashes the exact raw request bytes on req.rawBody. Needed
 // ONLY so the Razorpay webhook route (src/controllers/payment.controller.js)
 // can recompute its HMAC signature over the untouched body — Razorpay

@@ -16,13 +16,48 @@ export const registerWorker = async (payload) => {
   return data;
 };
 
-export const login = async ({ email, password }) => {
-  const { data } = await apiClient.post("/auth/login", { email, password });
+/**
+ * PHASE 14F — accepts either `identifier` (email or phone, from the
+ * new Login.jsx toggle) or the original `{ email, password }` shape,
+ * so any existing caller keeps working unchanged. The backend
+ * decides email vs phone itself (looksLikeEmail) — nothing here
+ * needs to know which one the person typed.
+ */
+export const login = async ({ identifier, email, phone, password }) => {
+  const { data } = await apiClient.post("/auth/login", {
+    identifier: identifier || email || phone,
+    password,
+  });
   return data;
 };
 
 export const getMe = async () => {
   const { data } = await apiClient.get("/auth/me");
+  return data;
+};
+
+// ============================================================
+// PHASE 14F — self-service profile management
+// ============================================================
+
+export const updateProfile = async ({ name, phone }) => {
+  const { data } = await apiClient.patch("/auth/profile", { name, phone });
+  return data;
+};
+
+export const uploadProfilePhoto = async (file, onUploadProgress) => {
+  const formData = new FormData();
+  formData.append("photo", file);
+  const { data } = await apiClient.post("/auth/profile/photo", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+    timeout: 60000,
+    onUploadProgress,
+  });
+  return data;
+};
+
+export const removeProfilePhoto = async () => {
+  const { data } = await apiClient.delete("/auth/profile/photo");
   return data;
 };
 
@@ -61,5 +96,18 @@ export const changePassword = async ({ currentPassword, newPassword, confirmPass
     newPassword,
     confirmPassword,
   });
+  return data;
+};
+
+// ---- Sessions ----
+
+// Best effort: the server revokes this device's refresh session and clears the cookie.
+export const logoutSession = async () => {
+  const { data } = await apiClient.post("/auth/logout");
+  return data;
+};
+
+export const logoutAllDevices = async () => {
+  const { data } = await apiClient.post("/auth/logout-all");
   return data;
 };

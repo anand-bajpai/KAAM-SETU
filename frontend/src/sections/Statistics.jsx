@@ -9,20 +9,20 @@ function StatItem({ label, value, suffix, decimals = 0 }) {
 
   return (
     <div ref={ref} className="text-center">
-      <p className="font-display text-4xl sm:text-5xl font-extrabold text-white">
+      <p className="font-display text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white">
         {count.toLocaleString("en-IN", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}
         <span className="text-orange-400">{suffix}</span>
       </p>
-      <p className="mt-2 text-sm text-navy-300">{label}</p>
+      <p className="mt-1 text-xs sm:text-sm text-navy-300">{label}</p>
     </div>
   );
 }
 
 function Statistics() {
   return (
-    <section className="bg-navy-800 py-16 sm:py-20">
+    <section className="bg-navy-800 py-8 sm:py-12">
       <Container>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-10">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
           {STATS.map((stat) => (
             <StatItem key={stat.id} {...stat} />
           ))}

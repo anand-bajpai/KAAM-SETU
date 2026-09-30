@@ -9,6 +9,7 @@ import DashboardShell from "./DashboardShell";
 import WorkerJobsPanel from "../../components/dashboard/WorkerJobsPanel";
 import WorkerEarningsSummary from "../../components/dashboard/WorkerEarningsSummary";
 import WorkerEarningsHistory from "../../components/dashboard/WorkerEarningsHistory";
+import WorkerBalanceCard from "../../components/dashboard/WorkerBalanceCard";
 import ReviewList from "../../components/reviews/ReviewList";
 
 const STATUS_COPY = {
@@ -159,6 +160,11 @@ function WorkerDashboard() {
         Earnings
       </h2>
       <WorkerEarningsSummary />
+
+      <h2 className="mb-3 mt-8 text-lg font-semibold text-slate-900" id="balance">
+        Balance &amp; settlements
+      </h2>
+      <WorkerBalanceCard />
 
       <h2 className="mb-3 mt-8 text-lg font-semibold text-slate-900" id="earnings-history">
         Earnings history

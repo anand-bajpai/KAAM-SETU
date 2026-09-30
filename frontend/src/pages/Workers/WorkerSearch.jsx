@@ -1,13 +1,12 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Container from "../../components/common/Container";
 import WorkerCard from "../../components/workers/WorkerCard";
 import WorkerProfilePanel from "../../components/workers/WorkerProfilePanel";
-import { CATEGORIES } from "../../constants";
+import { useBookableCategories } from "../../hooks/useBookableCategories";
 import { useAuth } from "../../context/AuthContext";
 import * as workerService from "../../services/workerService";
 
-const BOOKABLE_CATEGORIES = CATEGORIES.filter((c) => c.id !== "more");
 const SORT_OPTIONS = [
   { value: "", label: "Best match" },
   { value: "rating", label: "Highest rated" },
@@ -26,9 +25,18 @@ const SORT_OPTIONS = [
 function WorkerSearch() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const initialQuery = (searchParams.get("q") || "").trim();
+  const initialCity = (searchParams.get("city") || "").trim();
+  const autoSearchHandled = useRef(!initialQuery && !initialCity);
 
+  const BOOKABLE_CATEGORIES = useBookableCategories();
   const [category, setCategory] = useState(BOOKABLE_CATEGORIES[0]?.id || "");
-  const [city, setCity] = useState("");
+
+  useEffect(() => {
+    setCategory((c) => (BOOKABLE_CATEGORIES.some((x) => x.id === c) ? c : BOOKABLE_CATEGORIES[0]?.id || ""));
+  }, [BOOKABLE_CATEGORIES]);
+  const [city, setCity] = useState(initialCity);
   const [rating, setRating] = useState("");
   const [sort, setSort] = useState("");
   const [radius, setRadius] = useState("10");
@@ -44,13 +52,15 @@ function WorkerSearch() {
 
   const [profileWorkerId, setProfileWorkerId] = useState(null);
 
-  const runSearch = async (pageToLoad = 1) => {
+  const runSearch = async (pageToLoad = 1, overrides = {}) => {
+    const activeCategory = overrides.category ?? category;
+    const activeCity = overrides.city ?? city;
     setLoading(true);
     setError("");
     try {
       const params = { page: pageToLoad, limit: 12 };
-      if (category) params.category = category;
-      if (city.trim()) params.city = city.trim();
+      if (activeCategory) params.category = activeCategory;
+      if (activeCity.trim()) params.city = activeCity.trim();
       if (rating) params.rating = rating;
       if (sort) params.sort = sort;
       if (coords) {
@@ -70,6 +80,28 @@ function WorkerSearch() {
       setLoading(false);
     }
   };
+
+  // Arriving from the homepage hero (?q=electrician&city=Noida): resolve the
+  // free-text service to a category and run the search once. Re-runs on
+  // category-list changes only until a match is found.
+  useEffect(() => {
+    if (autoSearchHandled.current) return;
+    const needle = initialQuery.toLowerCase();
+    const match = needle
+      ? BOOKABLE_CATEGORIES.find(
+          (c) =>
+            c.id.toLowerCase() === needle ||
+            c.name.toLowerCase() === needle ||
+            c.name.toLowerCase().includes(needle) ||
+            needle.includes(c.name.toLowerCase())
+        )
+      : BOOKABLE_CATEGORIES.find((c) => c.id === category);
+    if (!match) return;
+    autoSearchHandled.current = true;
+    setCategory(match.id);
+    runSearch(1, { category: match.id, city: initialCity });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [BOOKABLE_CATEGORIES]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -234,6 +266,12 @@ function WorkerSearch() {
           </button>
         </div>
       </form>
+
+      {initialQuery && !searched && !loading && (
+        <p className="mt-3 text-sm text-slate-500" role="status">
+          We couldn&apos;t match &ldquo;{initialQuery}&rdquo; to a service. Choose a category above and press Search.
+        </p>
+      )}
 
       {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
 

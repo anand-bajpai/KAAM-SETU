@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import StarRating from "../reviews/StarRating";
 import ReviewList from "../reviews/ReviewList";
 import * as workerService from "../../services/workerService";
@@ -94,6 +95,10 @@ function WorkerProfilePanel({ workerId, onClose, onBook }) {
                 </button>
               )}
             </div>
+
+            <Link to={`/workers/${workerId}`} className="mt-4 inline-block text-sm font-medium text-slate-700 underline">
+              Open full profile page
+            </Link>
 
             <h4 className="mb-2 mt-6 text-sm font-semibold text-slate-900">Reviews</h4>
             <ReviewList workerId={workerId} pageSize={5} />

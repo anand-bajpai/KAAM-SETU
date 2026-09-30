@@ -30,3 +30,13 @@ export function formatScheduledFor(value) {
     timeStyle: "short",
   });
 }
+
+/** Chart colours, one per booking status (used by donut / pipeline bar). */
+export const BOOKING_STATUS_COLOR = {
+  pending: "#F59E0B",
+  accepted: "#3B82F6",
+  rejected: "#EF4444",
+  in_progress: "#8B5CF6",
+  completed: "#22C55E",
+  cancelled: "#94A3B8",
+};

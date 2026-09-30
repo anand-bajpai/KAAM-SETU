@@ -1,4 +1,5 @@
 import { io } from "socket.io-client";
+import { getAccessToken } from "./tokenStore";
 
 /**
  * The backend serves Socket.IO on the same HTTP server as the REST API
@@ -7,7 +8,8 @@ import { io } from "socket.io-client";
  * base URL env var so there's only one place to configure the backend
  * host, unless VITE_SOCKET_URL is explicitly set.
  */
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api/v1";
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || "http://localhost:5000/api/v1";
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || API_BASE_URL.replace(/\/api\/v1\/?$/, "");
 
 let socket = null;
@@ -19,8 +21,10 @@ let socket = null;
  * is handled by socket.io-client itself (bounded backoff below), so we
  * never build a custom/manual reconnect loop.
  */
-export function connectSocket(token) {
-  if (socket && socket.auth?.token === token) {
+export function connectSocket(identity) {
+  // `identity` is the user id: the socket stays up across silent token
+  // refreshes and only rebuilds when a different user logs in.
+  if (socket && socket.identity === identity) {
     if (!socket.connected) socket.connect();
     return socket;
   }
@@ -34,7 +38,9 @@ export function connectSocket(token) {
   }
 
   socket = io(SOCKET_URL, {
-    auth: { token },
+    // Function form: evaluated on EVERY (re)connect, so a reconnect after a
+    // token refresh always presents the current access token.
+    auth: (cb) => cb({ token: getAccessToken() }),
     autoConnect: true,
     reconnection: true,
     reconnectionAttempts: Infinity,
@@ -42,6 +48,7 @@ export function connectSocket(token) {
     reconnectionDelayMax: 10000,
   });
 
+  socket.identity = identity;
   return socket;
 }
 

@@ -65,7 +65,7 @@ function FAQ() {
   const [openId, setOpenId] = useState(FAQS[0]?.id ?? null);
 
   return (
-    <section id="faq" className="py-20 sm:py-28">
+    <section id="faq" className="section-y">
       <Container className="max-w-3xl">
         <SectionHeading
           eyebrow="FAQ"
@@ -73,7 +73,7 @@ function FAQ() {
           subtitle="Everything you need to know before your first booking."
         />
 
-        <div className="mt-12 flex flex-col gap-4">
+        <div className="mt-8 flex flex-col gap-3">
           {FAQS.map((faq, index) => (
             <FAQItem
               key={faq.id}

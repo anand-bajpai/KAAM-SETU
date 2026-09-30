@@ -23,6 +23,7 @@ export const SOCKET_EVENTS = {
 
   // Phase 5B-3 — cash commission settlement
   COMMISSION_SETTLED: "commission:settled",
+  PAYOUT_COMPLETED: "payout:completed",
 
   // Phase 7 — reviews & ratings
   REVIEW_RECEIVED: "review:received",
