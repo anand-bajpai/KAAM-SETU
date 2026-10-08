@@ -1,23 +1,29 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { FiMenu, FiX, FiGlobe, FiChevronDown, FiHome } from "react-icons/fi";
+import { FiMenu, FiX, FiGlobe, FiChevronDown } from "react-icons/fi";
 import Container from "../common/Container";
 import Button from "../common/Button";
-import { NAV_LINKS, LANGUAGES } from "../../constants";
+import { LANGUAGES } from "../../constants";
 import { cn } from "../../utils/cn";
 import { useAuth, ROLE_DASHBOARD_PATH } from "../../context/AuthContext";
 import NotificationBell from "../notifications/NotificationBell";
 import ProfileMenu from "./ProfileMenu";
 import { isPanelPath } from "../../utils/panelRoutes";
+import { getNavLinks, isAuthPagePath, MORE_LINKS } from "./navConfig";
 
 function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [language, setLanguage] = useState(LANGUAGES[0].code);
   const { user, isAuthenticated, logout } = useAuth();
+  const { pathname } = useLocation();
   // Admin / super-admin panel: compact bar, no landing-page links.
-  const isPanel = isPanelPath(useLocation().pathname) && isAuthenticated;
+  const isPanel = isPanelPath(pathname) && isAuthenticated;
+  // Login / Join / forgot-password pages: only logo + Login + Join Now.
+  const isAuthPage = !isAuthenticated && isAuthPagePath(pathname);
+  // Links depend on who is logged in (customer / worker / admin) — see navConfig.
+  const navLinks = isAuthPage ? [] : getNavLinks({ role: user?.role, isAuthenticated });
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 12);
@@ -52,16 +58,22 @@ function Navbar() {
         {(() => {
           const logoInner = (
             <>
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-500 text-xl text-white">
-                <FiHome aria-hidden="true" />
-              </span>
+              <img
+                src="/logo-icon.svg"
+                alt=""
+                width={41}
+                height={48}
+                className="h-11 w-auto shrink-0 sm:h-12"
+              />
               <span className="flex flex-col leading-none">
-                <span className="text-2xl">
+                <span className="text-[1.65rem] sm:text-[1.85rem]">
                   <span className="text-navy-800">Kaam</span>
                   <span className="text-orange-500">Setu</span>
                 </span>
-                <span className="mt-1 hidden text-[10px] font-medium text-navy-600 sm:block">
+                <span className="mt-1.5 hidden items-center gap-1.5 text-[10px] font-medium text-navy-600 sm:flex">
+                  <span className="h-px w-3 bg-navy-300" aria-hidden="true" />
                   हर काम के लिए, सही इंसान से जुड़ें
+                  <span className="h-px w-3 bg-navy-300" aria-hidden="true" />
                 </span>
               </span>
             </>
@@ -72,16 +84,20 @@ function Navbar() {
               {logoInner}
             </Link>
           ) : (
-            <a href="#top" className={logoClass}>
+            <Link
+              to="/"
+              className={logoClass}
+              onClick={() => pathname === "/" && window.scrollTo({ top: 0, behavior: "smooth" })}
+            >
               {logoInner}
-            </a>
+            </Link>
           );
         })()}
 
         {/* Desktop Nav — landing-page anchors only make sense on the public site */}
-        {!isPanel && (
+        {!isPanel && navLinks.length > 0 && (
           <nav className="hidden lg:flex flex-1 items-center justify-center gap-1 xl:gap-3 px-4" aria-label="Primary">
-            {NAV_LINKS.map((link) =>
+            {navLinks.map((link) =>
               link.children ? (
                 <div key={link.label} className="group relative">
                   <NavLink
@@ -103,6 +119,14 @@ function Navbar() {
                 <a key={link.label} href={link.href} className="whitespace-nowrap px-2 py-2 text-sm font-medium text-navy-800 hover:text-orange-500 xl:px-3">
                   {link.label}
                 </a>
+              ) : link.href.includes("#") ? (
+                <Link
+                  key={link.label}
+                  to={link.href}
+                  className="whitespace-nowrap px-2 py-2 text-sm font-medium text-navy-800 hover:text-orange-500 xl:px-3"
+                >
+                  {link.label}
+                </Link>
               ) : (
                 <NavLink
                   key={link.label}
@@ -128,7 +152,7 @@ function Navbar() {
             <Link to="/" className="btn-ghost text-sm">
               View site
             </Link>
-          ) : (
+          ) : isAuthPage ? null : (
             <>
               <button
                 type="button"
@@ -169,7 +193,17 @@ function Navbar() {
         {/* Mobile Toggle (panel mode keeps the bell one tap away) */}
         <div className="flex items-center gap-1 lg:hidden">
           {isPanel && <NotificationBell />}
-          <button
+          {isAuthPage && (
+            <>
+              <Link to="/login" className="rounded-lg border border-orange-500 px-3 py-1.5 text-sm font-medium text-orange-500">
+                Login
+              </Link>
+              <Link to="/register" className="rounded-lg bg-orange-500 px-3 py-1.5 text-sm font-semibold text-white">
+                Join Now
+              </Link>
+            </>
+          )}
+          {!isAuthPage && <button
             type="button"
             className="flex h-10 w-10 items-center justify-center rounded-full text-navy-800"
             onClick={() => setIsMenuOpen((prev) => !prev)}
@@ -177,7 +211,7 @@ function Navbar() {
             aria-expanded={isMenuOpen}
           >
             {isMenuOpen ? <FiX className="text-2xl" /> : <FiMenu className="text-2xl" />}
-          </button>
+          </button>}
         </div>
       </Container>
 
@@ -195,16 +229,27 @@ function Navbar() {
             <Container className="flex flex-col gap-1 py-4">
               {!isPanel && (
                 <>
-                  {NAV_LINKS.map((link) => (
-                    <a
-                      key={link.label}
-                      href={link.href}
-                      onClick={() => setIsMenuOpen(false)}
-                      className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50"
-                    >
-                      {link.label}
-                    </a>
-                  ))}
+                  {navLinks.map((link) =>
+                    link.href.startsWith("/#") ? (
+                      <a
+                        key={link.label}
+                        href={link.href}
+                        onClick={() => setIsMenuOpen(false)}
+                        className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50"
+                      >
+                        {link.label}
+                      </a>
+                    ) : (
+                      <Link
+                        key={link.label}
+                        to={link.href}
+                        onClick={() => setIsMenuOpen(false)}
+                        className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50"
+                      >
+                        {link.label}
+                      </Link>
+                    )
+                  )}
                   <button
                     type="button"
                     onClick={() => setLanguage((p) => (p === "en" ? "hi" : "en"))}
@@ -252,6 +297,27 @@ function Navbar() {
                   >
                     Change Password
                   </Link>
+                  {MORE_LINKS.map((link) =>
+                    link.href.startsWith("/#") ? (
+                      <a
+                        key={link.label}
+                        href={link.href}
+                        onClick={() => setIsMenuOpen(false)}
+                        className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50"
+                      >
+                        {link.label}
+                      </a>
+                    ) : (
+                      <Link
+                        key={link.label}
+                        to={link.href}
+                        onClick={() => setIsMenuOpen(false)}
+                        className="rounded-lg px-4 py-3 text-navy-700 font-medium hover:bg-navy-50"
+                      >
+                        {link.label}
+                      </Link>
+                    )
+                  )}
                   <Button
                     onClick={() => {
                       setIsMenuOpen(false);

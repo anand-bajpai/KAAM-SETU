@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { FiPlus } from "react-icons/fi";
 import Container from "../components/common/Container";
 import SectionHeading from "../components/common/SectionHeading";
-import { FAQS } from "../constants";
+import { FAQS as ALL_FAQS } from "../constants";
+import { useShowWorkerPromos } from "../hooks/useShowWorkerPromos";
 import { fadeUp } from "../animations/variants";
 import { cn } from "../utils/cn";
 
@@ -62,6 +63,8 @@ function FAQItem({ faq, isOpen, onToggle, index }) {
 }
 
 function FAQ() {
+  const showWorkerPromos = useShowWorkerPromos();
+  const FAQS = ALL_FAQS.filter((f) => showWorkerPromos || !f.workerOnly);
   const [openId, setOpenId] = useState(FAQS[0]?.id ?? null);
 
   return (

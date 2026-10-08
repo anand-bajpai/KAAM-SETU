@@ -20,6 +20,7 @@ import {
   FiChevronDown,
 } from "react-icons/fi";
 import { useAuth, ROLE_DASHBOARD_PATH } from "../../context/AuthContext";
+import { MORE_LINKS } from "./navConfig";
 
 const ROLE_LABEL = {
   user: "Customer",
@@ -175,6 +176,34 @@ function ProfileMenu({ variant = "light" }) {
                 {label}
               </Link>
             ))}
+          </div>
+
+          {/* General site pages: kept out of the navbar once logged in, one tap away here */}
+          <div className="border-t border-slate-100 py-1">
+            <p className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">More</p>
+            {MORE_LINKS.map(({ label, href }) =>
+              href.startsWith("/#") ? (
+                <a
+                  key={label}
+                  href={href}
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                  className="block px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-50"
+                >
+                  {label}
+                </a>
+              ) : (
+                <Link
+                  key={label}
+                  to={href}
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                  className="block px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-50"
+                >
+                  {label}
+                </Link>
+              )
+            )}
           </div>
 
           <div className="border-t border-slate-100 py-1">

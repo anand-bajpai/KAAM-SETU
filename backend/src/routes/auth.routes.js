@@ -6,6 +6,7 @@ import {
   register,
   registerWorker,
   login,
+  googleAuth,
   getMe,
   createStaff,
   verifyEmail,
@@ -29,6 +30,7 @@ const router = Router();
 router.post("/register", registerLimiter, register); // customers
 router.post("/register-worker", registerLimiter, registerWorker); // service providers
 router.post("/login", loginLimiter, login); // any role
+router.post("/google", loginLimiter, googleAuth); // Google sign-in / sign-up (customers; workers log in)
 router.post("/refresh", refreshLimiter, refresh); // cookie-based silent renewal
 router.post("/logout", logout); // idempotent; clears this device's session
 

@@ -111,6 +111,14 @@ export function AuthProvider({ children }) {
     return loggedInUser;
   }, []);
 
+  const googleLogin = useCallback(async (credential) => {
+    const { token: newToken, user: googleUser } = await authService.googleLogin(credential);
+    setAccessToken(newToken);
+    setSessionHint(true);
+    setUser(googleUser);
+    return googleUser;
+  }, []);
+
   const register = useCallback(async (payload) => {
     const { token: newToken, user: newUser } = await authService.registerUser(payload);
     setAccessToken(newToken);
@@ -152,12 +160,13 @@ export function AuthProvider({ children }) {
       isAuthenticated: !!user,
       loading,
       login,
+      googleLogin,
       register,
       registerAsWorker,
       logout,
       setUser: updateUser,
     }),
-    [user, token, loading, login, register, registerAsWorker, logout, updateUser]
+    [user, token, loading, login, googleLogin, register, registerAsWorker, logout, updateUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

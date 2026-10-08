@@ -1,3 +1,4 @@
+import { useShowWorkerPromos } from "../../hooks/useShowWorkerPromos";
 import { Helmet } from "react-helmet-async";
 import Hero from "../../sections/Hero";
 import Categories from "../../sections/Categories";
@@ -13,6 +14,7 @@ import CitiesWeServe from "../../sections/CitiesWeServe";
 import FAQ from "../../sections/FAQ";
 
 function Home() {
+  const showWorkerPromos = useShowWorkerPromos();
   return (
     <>
       <Helmet>
@@ -33,7 +35,7 @@ function Home() {
       <FeaturedWorkers />
       <EmergencyBooking />
       <Testimonials />
-      <BecomePartner />
+      {showWorkerPromos && <BecomePartner />}
       <CitiesWeServe />
       <FAQ />
     </>

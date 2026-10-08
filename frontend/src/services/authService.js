@@ -31,6 +31,12 @@ export const login = async ({ identifier, email, phone, password }) => {
   return data;
 };
 
+/** Google sign-in / sign-up. `credential` is the Google ID token. */
+export const googleLogin = async (credential) => {
+  const { data } = await apiClient.post("/auth/google", { credential });
+  return data;
+};
+
 export const getMe = async () => {
   const { data } = await apiClient.get("/auth/me");
   return data;

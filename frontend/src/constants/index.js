@@ -35,7 +35,7 @@ export const NAV_LINKS = [
     ],
   },
   { label: "How It Works", href: "/#how-it-works" },
-  { label: "For Workers", href: "/register-worker" },
+  { label: "For Workers", href: "/register-worker", workerOnly: true },
   { label: "Blog", href: "/blog" },
   { label: "Contact Us", href: "/contact" },
 ];
@@ -210,6 +210,7 @@ export const FAQS = [
   },
   {
     id: "f5",
+    workerOnly: true,
     question: "Can I become a KaamSetu partner?",
     answer:
       "Yes. Skilled workers, contractors, and businesses can all apply to join as verified partners from the Become a Partner section.",
@@ -220,7 +221,7 @@ export const FOOTER_LINKS = {
   company: [
     { label: "About Us", href: "/about" },
     { label: "Find a Worker", href: "/workers/search" },
-    { label: "Become a Partner", href: "/register-worker" },
+    { label: "Become a Partner", href: "/register-worker", workerOnly: true },
   ],
   support: [
     { label: "Help Center", href: "/contact" },
@@ -231,7 +232,7 @@ export const FOOTER_LINKS = {
     { label: "Terms of Service", href: "/terms" },
     { label: "Privacy Policy", href: "/privacy" },
     { label: "Refund Policy", href: "/refund-policy" },
-    { label: "Worker Agreement", href: "/worker-agreement" },
+    { label: "Worker Agreement", href: "/worker-agreement", workerOnly: true },
   ],
 };
 

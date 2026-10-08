@@ -6,6 +6,7 @@ import Home from "./pages/Home/Home";
 import { AuthProvider } from "./context/AuthContext";
 import { SocketProvider } from "./context/SocketContext";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
+import GuestOnly from "./components/auth/GuestOnly";
 
 // Route-level code splitting: each page is its own chunk, loaded on first visit.
 // (Home stays eager so the landing page paints without an extra round trip.)
@@ -49,7 +50,7 @@ function App() {
               {/* Auth */}
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
-              <Route path="/register-worker" element={<RegisterWorker />} />
+              <Route path="/register-worker" element={<GuestOnly><RegisterWorker /></GuestOnly>} />
               <Route path="/unauthorized" element={<Unauthorized />} />
 
               {/* PHASE 10B — email verification / password reset */}

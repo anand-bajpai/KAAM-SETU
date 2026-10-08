@@ -15,6 +15,10 @@
  */
 export function resolveTrustProxy(rawValue) {
   if (rawValue === undefined) return undefined;
+  // `TRUST_PROXY=` (empty, as in .env.example) means "not set" — passing an
+  // empty string to Express crashes at boot with "invalid IP address".
+  if (typeof rawValue === "string" && rawValue.trim() === "") return undefined;
+  if (typeof rawValue === "string") rawValue = rawValue.trim();
   if (rawValue === "true") return true;
   if (rawValue === "false") return false;
   if (/^\d+$/.test(rawValue)) return parseInt(rawValue, 10);

@@ -66,6 +66,9 @@ services:
       - key: JWT_SECRET
         sync: false # generate with: node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
+      - key: GOOGLE_CLIENT_ID
+        sync: false # Google OAuth web client id (same as frontend VITE_GOOGLE_CLIENT_ID)
+
       - key: JWT_EXPIRES_IN
         value: 7d
 

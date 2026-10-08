@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import { notifyAdminsForCity } from "../services/notification.service.js";
@@ -20,6 +21,7 @@ import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "../constants/auditActions.j
 import logger from "../utils/logger.js";
 import { normalizePhone, isValidPhone, looksLikeEmail } from "../utils/phone.js";
 import cloudinary from "../config/cloudinary.js";
+import { verifyGoogleCredential } from "../config/google.js";
 import { resolveCategories } from "../services/categoryResolver.service.js";
 
 /**
@@ -815,6 +817,133 @@ export const login = async (
       // PHASE 10B — lets the frontend show a "verify your email"
       // nudge without changing the shape of `user` or blocking login.
       { emailVerified: user.isVerified }
+    );
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// ============================================================
+// GOOGLE SIGN-IN / SIGN-UP
+// ============================================================
+//
+// POST /api/v1/auth/google   body: { credential }
+//
+// `credential` is the Google ID token from Google Identity
+// Services. It is verified server-side (signature, expiry,
+// audience) — the frontend is never trusted for identity.
+//
+// - Existing account (by googleId, else by email) -> logs in and
+//   links the Google id. Works for customers and workers.
+// - No account -> creates a CUSTOMER (role "user"). Workers need
+//   trade/city/documents, so they still register through
+//   /register-worker; once that account exists they can use Google
+//   to log in (same email).
+// - admin / super_admin never use Google; staff stay on password.
+// ============================================================
+
+export const googleAuth = async (req, res, next) => {
+  try {
+    const { credential } = req.body || {};
+
+    if (!credential || typeof credential !== "string") {
+      return res.status(400).json({ success: false, message: "Google credential is required" });
+    }
+
+    let payload;
+    try {
+      payload = await verifyGoogleCredential(credential);
+    } catch (err) {
+      if (err.code === "GOOGLE_NOT_CONFIGURED") {
+        logger.error("[auth] Google sign-in attempted but GOOGLE_CLIENT_ID is not set");
+        return res.status(503).json({
+          success: false,
+          message: "Google sign-in is not available right now. Please use email and password.",
+        });
+      }
+      return res.status(401).json({ success: false, message: "Google sign-in failed. Please try again." });
+    }
+
+    if (!payload?.sub || !payload.email || !payload.email_verified) {
+      return res.status(401).json({
+        success: false,
+        message: "Your Google account email is not verified.",
+      });
+    }
+
+    const email = normalizeEmail(payload.email);
+    const googleId = payload.sub;
+
+    let user = (await User.findOne({ googleId })) || (await User.findOne({ email }));
+    let created = false;
+
+    if (user) {
+      if (user.role === "admin" || user.role === "super_admin") {
+        auditLoginAttempt(req, { user, success: false, reason: "google_not_allowed_for_staff", normalizedEmail: email });
+        return res.status(403).json({
+          success: false,
+          message: "Staff accounts must log in with email and password.",
+        });
+      }
+
+      if (!user.isActive) {
+        auditLoginAttempt(req, { user, success: false, reason: "account_deactivated", normalizedEmail: email });
+        return res.status(403).json({
+          success: false,
+          message: "Your account has been deactivated. Please contact support.",
+        });
+      }
+
+      if (user.googleId && user.googleId !== googleId) {
+        return res.status(409).json({
+          success: false,
+          message: "This email is linked to a different Google account.",
+        });
+      }
+
+      if (!user.googleId) {
+        user.googleId = googleId;
+
+        // Pre-hijack guard: if this email was registered with a password
+        // but never verified, whoever set that password may not own the
+        // email. Google just proved ownership, so kill the old password
+        // and every old session before linking.
+        if (!user.isVerified) {
+          user.password = crypto.randomBytes(32).toString("hex"); // hashed by the pre-save hook
+          await revokeAllSessions(user._id);
+        }
+      }
+
+      user.isVerified = true; // Google already verified this email
+      user.lastLogin = new Date();
+      await user.save();
+    } else {
+      const displayName = (payload.name || email.split("@")[0] || "").trim();
+
+      user = await User.create({
+        name: displayName.length >= 2 ? displayName.slice(0, 100) : `${displayName} user`.trim(),
+        email,
+        phone: "",
+        password: crypto.randomBytes(32).toString("hex"),
+        role: "user", // never taken from the request
+        createdBy: null,
+        isActive: true,
+        isVerified: true,
+        googleId,
+        authProvider: "google",
+        lastLogin: new Date(),
+      });
+      created = true;
+    }
+
+    auditLoginAttempt(req, { user, success: true, normalizedEmail: email });
+
+    return await sendAuthResponse(
+      res,
+      created ? 201 : 200,
+      user,
+      created ? "Account created with Google" : "Login successful",
+      { emailVerified: true, isNewAccount: created }
     );
   } catch (error) {
     return next(error);

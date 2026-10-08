@@ -517,6 +517,30 @@ const userSchema = new mongoose.Schema(
     },
 
     // ========================================================
+    // GOOGLE SIGN-IN
+    // ========================================================
+    //
+    // `googleId` is Google's stable account id (the ID token's `sub`).
+    // Google-created accounts still get a random, unguessable password
+    // (the `password` field is required) — the person never sees it
+    // and can set their own via "Forgot password" if they ever want
+    // email+password login too.
+    // ========================================================
+
+    googleId: {
+      type: String,
+      default: undefined,
+      trim: true,
+      // unique + sparse index declared below with the other indexes
+    },
+
+    authProvider: {
+      type: String,
+      enum: ["local", "google"],
+      default: "local",
+    },
+
+    // ========================================================
     // EMAIL VERIFICATION OTP — PHASE 10B
     // ========================================================
     //
@@ -763,6 +787,8 @@ userSchema.set("toJSON", {
 // field above — no separate `userSchema.index({ email: 1 })` needed
 // (removing it fixed a duplicate-index warning at startup, PHASE 10E-4).
 userSchema.index({ role: 1 });
+// Google sign-in: one account per Google id (sparse = local accounts have none)
+userSchema.index({ googleId: 1 }, { unique: true, sparse: true });
 userSchema.index({ isActive: 1 });
 userSchema.index({ createdBy: 1 });
 

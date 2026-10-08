@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { FiFacebook, FiInstagram, FiTwitter, FiLinkedin, FiYoutube, FiSend } from "react-icons/fi";
 import Container from "../common/Container";
+import { useShowWorkerPromos } from "../../hooks/useShowWorkerPromos";
 import { APP_NAME, APP_TAGLINE, FOOTER_LINKS, SOCIAL_LINKS, CONTACT } from "../../constants";
 
 const SOCIAL_ICONS = {
@@ -15,11 +16,12 @@ const SOCIAL_ICONS = {
 const PAYMENT_METHODS = ["UPI", "Visa", "Mastercard", "RuPay", "Net Banking"];
 
 function FooterColumn({ title, links }) {
+  const showWorkerPromos = useShowWorkerPromos();
   return (
     <div>
       <h3 className="font-display font-semibold text-white mb-3">{title}</h3>
       <ul className="space-y-2.5">
-        {links.map((link) => (
+        {links.filter((l) => showWorkerPromos || !l.workerOnly).map((link) => (
           <li key={link.label}>
             {link.href.startsWith("/") && !link.href.includes("#") ? (
               <Link to={link.href} className="text-navy-300 hover:text-orange-400 text-sm transition-colors">
