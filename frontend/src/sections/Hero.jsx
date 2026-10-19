@@ -115,7 +115,7 @@ function Hero() {
               className="inline-flex items-center gap-2 rounded-full bg-navy-50 px-3 py-1.5 text-xs font-medium text-navy-700 sm:text-sm"
             >
               <HiShieldCheck className="text-base text-navy-500" aria-hidden="true" />
-              Trusted by 50,000+ Customers
+              Admin-approved professionals for home services
             </motion.span>
 
             <motion.h1

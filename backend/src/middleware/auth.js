@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { isAccessTokenRevoked } from "../utils/tokens.js";
 import { logAuditAction } from "../utils/auditLogger.js";
 import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "../constants/auditActions.js";
 
@@ -21,6 +22,11 @@ export async function protect(req, res, next) {
 
     if (!user || !user.isActive) {
       return res.status(401).json({ success: false, message: "Not authorized — user not found or inactive" });
+    }
+
+    // Phase 3: tokens issued before a password change/reset or logout-all are revoked.
+    if (isAccessTokenRevoked(decoded, user)) {
+      return res.status(401).json({ success: false, message: "Session has been revoked — please sign in again" });
     }
 
     req.user = user;

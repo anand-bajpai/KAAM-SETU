@@ -1,0 +1,10 @@
+import puppeteer from "puppeteer-core";
+import chromium from "@sparticuz/chromium";
+const CHROME = process.env.CHROME_PATH || (await chromium.executablePath());
+const args = (await chromium.args).filter((a) => !a.startsWith("--headless") && a !== "--single-process");
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: [...args, "--headless=new"] });
+const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 900 });
+await page.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle0", timeout: 45000 });
+const r = await page.evaluate(() => { const t = document.body.innerText; return { subscribeForm: !!document.querySelector("#newsletter-email"), thanksMessage: t.includes("Thanks for subscribing"), notSentNote: t.includes("Updates and offers are not sent yet"), contactLink: !!document.querySelector('footer a[href="/contact"]') }; });
+console.log(JSON.stringify(r));
+await browser.close();

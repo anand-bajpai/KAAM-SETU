@@ -782,12 +782,29 @@ test("getBookingById: an admin outside the booking's managed city gets 403, not 
 
   const req = {
     params: { id: VALID_BOOKING_ID },
-    user: fakeUser({ _id: "admin1", role: "admin", adminProfile: { managedCities: ["Noida"] } }),
+    user: fakeAdmin({ _id: "admin1", managedCities: ["Noida"] }),
   };
   const res = mockRes();
   await getBookingById(req, res, mockNext());
 
   assert.equal(res.statusCode, 403);
+});
+
+test("getBookingById: an in-city admin WITHOUT manage_bookings gets 403 (Phase 3)", async (t) => {
+  t.mock.method(Booking, "findById", () =>
+    queryResolving({ _id: VALID_BOOKING_ID, user: { _id: "cust1" }, worker: { _id: "worker1" }, city: "Noida" })
+  );
+
+  const req = {
+    params: { id: VALID_BOOKING_ID },
+    user: fakeAdmin({ _id: "admin2", permissions: ["verify_workers"], managedCities: ["Noida"] }),
+  };
+  const res = mockRes();
+  await getBookingById(req, res, mockNext());
+
+  assert.equal(res.statusCode, 403);
+  assert.match(res.body.message, /manage_bookings/);
+  assert.equal(res.body.booking, undefined);
 });
 
 test("getBookingById: the booking's own customer can view it", async (t) => {

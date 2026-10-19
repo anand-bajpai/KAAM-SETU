@@ -54,10 +54,17 @@ import logger from "../utils/logger.js";
  * dedup, which is correct for anything that doesn't have a natural
  * "same event twice" case to guard against.
  */
+// BullMQ rejects custom job ids that contain ":" ("Custom Id cannot contain :"),
+// which silently pushed every email and notification onto the inline fallback.
+// Ids use "-" separators, and toSafeJobId() guarantees no ":" can ever reach BullMQ.
+function toSafeJobId(value) {
+  return String(value).replace(/:/g, "-");
+}
+
 function buildJobId(type, payload) {
   const { userId, secretHash } = payload || {};
   if (!userId || !secretHash) return undefined;
-  return `email:${type}:${userId}:${String(secretHash).slice(0, 16)}`;
+  return toSafeJobId(`email-${type}-${userId}-${String(secretHash).slice(0, 16)}`);
 }
 
 /**
@@ -135,7 +142,7 @@ export async function queueEmail(type, payload, options = {}) {
  *   fully built by the caller from the persisted Notification document.
  */
 export async function queueNotificationEmit({ notificationId, room, event, payload }) {
-  const jobId = notificationId ? `notification:${notificationId}` : undefined;
+  const jobId = notificationId ? toSafeJobId(`notification-${notificationId}`) : undefined;
   const queue = notificationQueue.getNotificationQueue();
 
   if (queue) {

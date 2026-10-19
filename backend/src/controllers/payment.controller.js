@@ -72,6 +72,65 @@ function isBookingPayable(booking) {
   return booking.status === "completed";
 }
 
+// ------------------------------------------------------------
+// Per-booking payment lease — duplicate-payment guard
+// ------------------------------------------------------------
+// Only one request at a time may create a payment for a booking. The lease
+// is a conditional single-document write on the booking (so it is atomic on
+// MongoDB) and expires on its own, so a crashed request cannot lock a booking.
+const PAYMENT_LEASE_MS = 30 * 1000;
+const IN_FLIGHT_PAYMENT_STATUSES = ["pending", "processing"];
+
+async function acquirePaymentLease(bookingId) {
+  const now = new Date();
+  const lease = new Date(now.getTime() + PAYMENT_LEASE_MS);
+  const acquired = await Booking.findOneAndUpdate(
+    {
+      _id: bookingId,
+      $or: [{ paymentLeaseUntil: null }, { paymentLeaseUntil: { $lt: now } }],
+    },
+    { $set: { paymentLeaseUntil: lease } },
+    { new: true }
+  );
+  return acquired ? lease : null;
+}
+
+async function releasePaymentLease(bookingId, lease) {
+  // Only clears the lease this request actually holds.
+  await Booking.updateOne({ _id: bookingId, paymentLeaseUntil: lease }, { $set: { paymentLeaseUntil: null } });
+}
+
+/** Replies with an already in-flight payment instead of creating a second one. */
+function respondWithInFlightPayment(res, existing, paymentMethod) {
+  if (existing.paymentMethod !== paymentMethod) {
+    return res.status(409).json({
+      success: false,
+      message: `A ${existing.paymentMethod} payment is already in progress for this booking`,
+    });
+  }
+
+  if (paymentMethod === "cash") {
+    return res.status(200).json({
+      success: true,
+      payment: existing,
+      message: "You will pay the worker directly after the service.",
+    });
+  }
+
+  // online — reuse the already-created Razorpay order rather than
+  // creating a duplicate order at the gateway.
+  return res.status(200).json({
+    success: true,
+    payment: existing,
+    order: {
+      id: existing.gatewayOrderId,
+      amount: Math.round(existing.amount * 100),
+      currency: existing.currency,
+      key: process.env.RAZORPAY_KEY_ID,
+    },
+  });
+}
+
 /**
  * ============================================================
  * POST /api/v1/payments/create-order
@@ -121,61 +180,118 @@ export async function createPayment(req, res, next) {
       });
     }
 
-    // Idempotency / duplicate-payment guard: reuse an existing
-    // in-flight (pending/processing) payment for this booking instead
-    // of spawning a second one every time the user re-opens the
-    // payment screen. Terminal states (failed/cancelled) are fine to
-    // retry — a fresh Payment doc is created for those.
-    const existing = await Payment.findOne({
-      booking: booking._id,
-      paymentStatus: { $in: ["pending", "processing"] },
-    }).sort({ createdAt: -1 });
+    // Acquire the per-booking lease BEFORE the in-flight check, so the check
+    // and the create cannot be interleaved with another request's create.
+    const lease = await acquirePaymentLease(booking._id);
+    if (!lease) {
+      const inFlight = await Payment.findOne({
+        booking: booking._id,
+        paymentStatus: { $in: IN_FLIGHT_PAYMENT_STATUSES },
+      }).sort({ createdAt: -1 });
+      if (inFlight) return respondWithInFlightPayment(res, inFlight, paymentMethod);
+      return res.status(409).json({
+        success: false,
+        message: "A payment is already being prepared for this booking. Please try again in a moment.",
+      });
+    }
 
-    if (existing) {
-      if (existing.paymentMethod !== paymentMethod) {
-        return res.status(409).json({
-          success: false,
-          message: `A ${existing.paymentMethod} payment is already in progress for this booking`,
-        });
+    try {
+      // Idempotency / duplicate-payment guard: reuse an existing
+      // in-flight (pending/processing) payment for this booking instead
+      // of spawning a second one every time the user re-opens the
+      // payment screen. Terminal states (failed/cancelled) are fine to
+      // retry — a fresh Payment doc is created for those.
+      const existing = await Payment.findOne({
+        booking: booking._id,
+        paymentStatus: { $in: ["pending", "processing"] },
+      }).sort({ createdAt: -1 });
+
+      if (existing) {
+        return respondWithInFlightPayment(res, existing, paymentMethod);
       }
 
+      const amount = booking.price;
+
       if (paymentMethod === "cash") {
-        return res.status(200).json({
+        const payment = await Payment.create({
+          booking: booking._id,
+          user: booking.user,
+          worker: booking.worker,
+          amount,
+          currency: "INR",
+          paymentMethod: "cash",
+          paymentStatus: "pending",
+        });
+
+        booking.paymentMethod = "cash";
+        booking.paymentStatus = "pending";
+        booking.paymentId = payment._id;
+        booking.totalAmount = amount;
+        await booking.save();
+
+        logAuditAction(req, {
+          action: AUDIT_ACTIONS.PAYMENT_CREATED,
+          resourceType: AUDIT_RESOURCE_TYPES.PAYMENT,
+          resourceId: payment._id,
+          description: "Cash payment record created for a completed booking",
+          metadata: { bookingId: booking._id, paymentMethod: "cash", amount },
+        });
+
+        return res.status(201).json({
           success: true,
-          payment: existing,
+          payment,
           message: "You will pay the worker directly after the service.",
         });
       }
 
-      // online — reuse the already-created Razorpay order rather than
-      // creating a duplicate order at the gateway.
-      return res.status(200).json({
-        success: true,
-        payment: existing,
-        order: {
-          id: existing.gatewayOrderId,
-          amount: Math.round(existing.amount * 100),
-          currency: existing.currency,
-          key: process.env.RAZORPAY_KEY_ID,
-        },
-      });
-    }
+      // ---- online ----
+      if (!isRazorpayConfigured()) {
+        return res.status(503).json({
+          success: false,
+          message: "Online payments are not available right now. Please choose Cash instead.",
+        });
+      }
 
-    const amount = booking.price;
+      const razorpay = getRazorpayClient();
 
-    if (paymentMethod === "cash") {
       const payment = await Payment.create({
         booking: booking._id,
         user: booking.user,
         worker: booking.worker,
         amount,
         currency: "INR",
-        paymentMethod: "cash",
+        paymentMethod: "online",
         paymentStatus: "pending",
       });
 
-      booking.paymentMethod = "cash";
-      booking.paymentStatus = "pending";
+      let order;
+      try {
+        order = await razorpay.orders.create({
+          amount: Math.round(amount * 100), // Razorpay expects paise
+          currency: "INR",
+          receipt: payment._id.toString(),
+          notes: { bookingId: booking._id.toString(), paymentId: payment._id.toString() },
+        });
+      } catch (gatewayError) {
+        payment.paymentStatus = "failed";
+        payment.statusReason = "Failed to create gateway order";
+        await payment.save();
+        logger.error("Razorpay order creation failed", {
+          requestId: req.requestId,
+          service: "razorpay",
+          operation: "orders.create",
+          error: gatewayError.message,
+        });
+        return res.status(502).json({ success: false, message: "Could not start the online payment. Please try again." });
+      }
+
+      payment.gatewayOrderId = order.id;
+      payment.paymentGateway = "razorpay";
+      payment.paymentStatus = "processing";
+      await payment.save();
+
+      booking.paymentMethod = "online";
+      booking.paymentStatus = "processing";
       booking.paymentId = payment._id;
       booking.totalAmount = amount;
       await booking.save();
@@ -184,87 +300,23 @@ export async function createPayment(req, res, next) {
         action: AUDIT_ACTIONS.PAYMENT_CREATED,
         resourceType: AUDIT_RESOURCE_TYPES.PAYMENT,
         resourceId: payment._id,
-        description: "Cash payment record created for a completed booking",
-        metadata: { bookingId: booking._id, paymentMethod: "cash", amount },
+        description: "Online payment record created and gateway order opened",
+        metadata: { bookingId: booking._id, paymentMethod: "online", amount, gatewayOrderId: order.id },
       });
 
-      return res.status(201).json({
+      res.status(201).json({
         success: true,
         payment,
-        message: "You will pay the worker directly after the service.",
+        order: {
+          id: order.id,
+          amount: order.amount,
+          currency: order.currency,
+          key: process.env.RAZORPAY_KEY_ID, // public key only — secret never leaves the server
+        },
       });
+    } finally {
+      await releasePaymentLease(booking._id, lease);
     }
-
-    // ---- online ----
-    if (!isRazorpayConfigured()) {
-      return res.status(503).json({
-        success: false,
-        message: "Online payments are not available right now. Please choose Cash instead.",
-      });
-    }
-
-    const razorpay = getRazorpayClient();
-
-    const payment = await Payment.create({
-      booking: booking._id,
-      user: booking.user,
-      worker: booking.worker,
-      amount,
-      currency: "INR",
-      paymentMethod: "online",
-      paymentStatus: "pending",
-    });
-
-    let order;
-    try {
-      order = await razorpay.orders.create({
-        amount: Math.round(amount * 100), // Razorpay expects paise
-        currency: "INR",
-        receipt: payment._id.toString(),
-        notes: { bookingId: booking._id.toString(), paymentId: payment._id.toString() },
-      });
-    } catch (gatewayError) {
-      payment.paymentStatus = "failed";
-      payment.statusReason = "Failed to create gateway order";
-      await payment.save();
-      logger.error("Razorpay order creation failed", {
-        requestId: req.requestId,
-        service: "razorpay",
-        operation: "orders.create",
-        error: gatewayError.message,
-      });
-      return res.status(502).json({ success: false, message: "Could not start the online payment. Please try again." });
-    }
-
-    payment.gatewayOrderId = order.id;
-    payment.paymentGateway = "razorpay";
-    payment.paymentStatus = "processing";
-    await payment.save();
-
-    booking.paymentMethod = "online";
-    booking.paymentStatus = "processing";
-    booking.paymentId = payment._id;
-    booking.totalAmount = amount;
-    await booking.save();
-
-    logAuditAction(req, {
-      action: AUDIT_ACTIONS.PAYMENT_CREATED,
-      resourceType: AUDIT_RESOURCE_TYPES.PAYMENT,
-      resourceId: payment._id,
-      description: "Online payment record created and gateway order opened",
-      metadata: { bookingId: booking._id, paymentMethod: "online", amount, gatewayOrderId: order.id },
-    });
-
-    res.status(201).json({
-      success: true,
-      payment,
-      order: {
-        id: order.id,
-        amount: order.amount,
-        currency: order.currency,
-        key: process.env.RAZORPAY_KEY_ID, // public key only — secret never leaves the server
-      },
-    });
   } catch (error) {
     next(error);
   }
@@ -462,6 +514,46 @@ export async function razorpayWebhook(req, res) {
     }
 
     if (event === "payment.captured") {
+      // Phase 3 — the captured amount and currency must equal what this server stored
+      // when the order was created. Razorpay binds the amount to the order, so a
+      // mismatch is an anomaly to review, never a success. Fail closed: record the
+      // payment as failed with a reason, leave the booking untouched, and acknowledge
+      // so Razorpay does not retry. The captured funds need manual reconciliation,
+      // because no automated refund flow exists yet.
+      const expectedPaise = Math.round(Number(payment.amount) * 100);
+      const amountMatches = Number(entity.amount) === expectedPaise;
+      const currencyMatches = String(entity.currency || "INR") === String(payment.currency || "INR");
+
+      if (!amountMatches || !currencyMatches) {
+        logger.error("Razorpay captured amount/currency does not match the stored payment — payment NOT marked paid; manual reconciliation required", {
+          requestId: req.requestId,
+          service: "razorpay",
+          paymentId: String(payment._id),
+        });
+
+        await Payment.updateOne(
+          { _id: payment._id, paymentStatus: { $in: ["pending", "processing"] } },
+          {
+            $set: {
+              paymentStatus: "failed",
+              statusReason: "gateway_amount_mismatch",
+              paymentGateway: "razorpay",
+              transactionId: entity.id,
+            },
+          }
+        );
+
+        logAuditAction(req, {
+          action: AUDIT_ACTIONS.PAYMENT_FAILED,
+          resourceType: AUDIT_RESOURCE_TYPES.PAYMENT,
+          resourceId: payment._id,
+          description: "Razorpay capture amount or currency mismatch; payment not marked paid",
+          metadata: { bookingId: payment.booking, reason: "gateway_amount_mismatch" },
+        });
+
+        return res.status(200).json({ success: true, received: true });
+      }
+
       await withTransaction(async (session) => {
         payment.paymentStatus = "paid";
         payment.transactionId = entity.id;

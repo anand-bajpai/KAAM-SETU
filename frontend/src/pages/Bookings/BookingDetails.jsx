@@ -4,6 +4,8 @@ import { Helmet } from "react-helmet-async";
 import { useAuth, ROLE_DASHBOARD_PATH } from "../../context/AuthContext";
 import * as bookingService from "../../services/bookingService";
 import * as paymentService from "../../services/paymentService";
+import * as reviewService from "../../services/reviewService";
+import ReviewForm from "../../components/reviews/ReviewForm";
 import {
   BOOKING_STATUS_BADGE,
   BOOKING_STATUS_LABEL,
@@ -66,6 +68,9 @@ function ProgressBar({ status }) {
  * complaint) stay in the dashboard — this page links there instead of
  * duplicating them.
  */
+// Mirrors the backend rule (booking.controller.js cancelBooking). The server enforces it on every request.
+const CANCELLABLE_STATUSES = ["pending", "accepted"];
+
 function BookingDetails() {
   const { bookingId } = useParams();
   const { user } = useAuth();
@@ -73,6 +78,10 @@ function BookingDetails() {
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const [actionError, setActionError] = useState("");
+  // null = not checked yet, true/false = whether this customer already reviewed this booking (Phase 4).
+  const [reviewed, setReviewed] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -105,6 +114,40 @@ function BookingDetails() {
 
   const dashboardPath = ROLE_DASHBOARD_PATH?.[user?.role] || "/";
   const isCustomer = user?.role === "user";
+  const canCancel = isCustomer && CANCELLABLE_STATUSES.includes(booking?.status);
+
+  useEffect(() => {
+    if (!booking || booking.status !== "completed" || user?.role !== "user") return undefined;
+    let cancelled = false;
+    reviewService
+      .getMyReviews({ limit: 100 })
+      .then((res) => {
+        if (cancelled) return;
+        const ids = (res?.reviews || []).map((r) => String(r.booking?._id ?? r.booking));
+        setReviewed(ids.includes(String(booking._id)));
+      })
+      .catch(() => {
+        // If the check fails, show the form anyway: the server rejects a duplicate review.
+        if (!cancelled) setReviewed(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [booking, user]);
+
+  const handleCancel = async () => {
+    if (!booking || !window.confirm("Cancel this booking? This cannot be undone.")) return;
+    setActionError("");
+    setCancelling(true);
+    try {
+      const res = await bookingService.cancelBooking(booking._id);
+      setBooking(res.booking);
+    } catch (err) {
+      setActionError(err?.response?.data?.message || "Could not cancel this booking.");
+    } finally {
+      setCancelling(false);
+    }
+  };
   const counterpart = isCustomer ? booking?.worker : booking?.user;
 
   return (
@@ -183,7 +226,33 @@ function BookingDetails() {
             )}
           </section>
 
-          <div className="flex flex-wrap gap-4 border-t border-slate-200 pt-4 text-sm">
+          {isCustomer && booking.status === "completed" && (
+            <section>
+              <h2 className="mb-2 text-sm font-semibold text-slate-900">Your review</h2>
+              {reviewed === null && <p className="text-sm text-slate-500">Checking review status…</p>}
+              {reviewed === true && <p className="text-sm text-slate-700">Thanks. Your review for this job is recorded.</p>}
+              {reviewed === false && (
+                <ReviewForm bookingId={booking._id} onSubmitted={() => setReviewed(true)} />
+              )}
+            </section>
+          )}
+
+          <div className="flex flex-wrap items-center gap-4 border-t border-slate-200 pt-4 text-sm">
+            {canCancel && (
+              <button
+                type="button"
+                onClick={handleCancel}
+                disabled={cancelling}
+                className="rounded-lg border border-red-300 px-4 py-2 font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+              >
+                {cancelling ? "Cancelling…" : "Cancel booking"}
+              </button>
+            )}
+            {actionError && (
+              <p role="alert" className="w-full text-sm text-red-600">
+                {actionError}
+              </p>
+            )}
             <Link to={`${dashboardPath}#${isCustomer ? "bookings" : "jobs"}`} className="font-medium text-slate-900 underline">
               Manage in dashboard
             </Link>

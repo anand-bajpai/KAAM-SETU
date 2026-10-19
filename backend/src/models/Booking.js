@@ -64,6 +64,10 @@ const bookingSchema = new mongoose.Schema(
     // own implicit actor (the booking's own user/worker).
     // ------------------------------------------------------------
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+
+    // Short-lived payment-creation lease (see payment.controller.js —
+    // acquirePaymentLease). Null when free; expires on its own.
+    paymentLeaseUntil: { type: Date, default: null },
   },
   { timestamps: true }
 );

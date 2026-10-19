@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import User, { WORKER_VERIFICATION_STATUS } from "../models/User.js";
-import { canManageCity, cityScopeFilter } from "../utils/scope.js";
+import { canManageCity, cityScopeFilter, applyCityScope } from "../utils/scope.js";
 import { sendNotification } from "../services/notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES, ROOMS } from "../constants/socketEvents.js";
 import * as workerSearchService from "../services/workerSearch.service.js";
@@ -103,10 +103,7 @@ function isValidObjectId(id) {
 export async function listWorkers(req, res, next) {
   try {
     const { status, city, category, availability } = req.query;
-    const filter = {
-      role: "worker",
-      ...cityScopeFilter(req.user, "workerProfile.city"),
-    };
+    const criteria = { role: "worker" };
 
     if (status) {
       if (!WORKER_VERIFICATION_STATUS.includes(status)) {
@@ -115,19 +112,20 @@ export async function listWorkers(req, res, next) {
           message: `Invalid status filter. Must be one of: ${WORKER_VERIFICATION_STATUS.join(", ")}`,
         });
       }
-      filter["workerProfile.verificationStatus"] = status;
+      criteria["workerProfile.verificationStatus"] = status;
     }
 
-    // An explicit ?city= narrows further, but never outside the admin's scope —
-    // Mongo will simply intersect the two conditions if scope already restricted it.
-    if (city) filter["workerProfile.city"] = city;
+    // An explicit ?city= only narrows: it is ANDed with the admin's scope by
+    // applyCityScope() below, never written over it.
+    if (city) criteria["workerProfile.city"] = city;
 
-    if (category) filter["workerProfile.categories"] = category;
+    if (category) criteria["workerProfile.categories"] = category;
 
     if (availability === "true" || availability === "false") {
-      filter["workerProfile.isAvailable"] = availability === "true";
+      criteria["workerProfile.isAvailable"] = availability === "true";
     }
 
+    const filter = applyCityScope(req.user, "workerProfile.city", criteria);
     const workers = await User.find(filter).sort({ createdAt: -1 });
     res.status(200).json({ success: true, count: workers.length, workers });
   } catch (error) {
@@ -196,7 +194,9 @@ export async function listPublicWorkers(req, res, next) {
       return res.status(200).json({ success: true, count: cached.length, workers: cached });
     }
 
-    const workers = await User.find(filter).select("name workerProfile");
+    // Allow-list only (Phase 18). Previously selected the whole workerProfile,
+    // which exposed address, location, verifiedBy/verifiedAt and rejectionReason.
+    const workers = await User.find(filter).select(workerSearchService.PUBLIC_PROJECTION);
     await cacheService.set(cacheKey, workers, TTL.WORKERS_PUBLIC);
     res.status(200).json({ success: true, count: workers.length, workers });
   } catch (error) {
@@ -307,12 +307,13 @@ export async function getWorkerById(req, res, next) {
     }
 
     if (requester.role === "user") {
+      // Customers get the same public allow-list as the listing (Phase 18).
       const worker = await User.findOne({
         _id: id,
         role: "worker",
         isActive: true,
         "workerProfile.verificationStatus": "approved",
-      }).select("name workerProfile");
+      }).select(workerSearchService.PUBLIC_PROJECTION);
 
       if (!worker) {
         return res.status(404).json({ success: false, message: "Worker not found" });
@@ -321,16 +322,46 @@ export async function getWorkerById(req, res, next) {
       return res.status(200).json({ success: true, worker });
     }
 
-    // admin / super_admin
-    const worker = await User.findOne({ _id: id, role: "worker" });
-    if (!worker) {
+    // admin / super_admin — policy from SECURITY_MATRIX.md (GET /workers/:id) and
+    // the same permission the worker list requires (Phase 19):
+    //   - super_admin: full profile. requester.hasPermission() is true for it.
+    //   - admin with manage_workers, inside managedCities: full staff profile.
+    //   - admin without manage_workers, inside managedCities: public fields only,
+    //     for approved and active workers. Other workers are denied (403) so a
+    //     non-managing admin cannot learn the status of pending or suspended workers.
+    //   - admin outside managedCities: 403 (unchanged).
+    const canViewStaffProfile = requester.hasPermission("manage_workers");
+
+    // Gate on the minimal fields first, so the response shape is chosen only after
+    // the city and status checks have passed.
+    const gate = await User.findOne({ _id: id, role: "worker" }).select(
+      "isActive workerProfile.city workerProfile.verificationStatus"
+    );
+    if (!gate) {
       return res.status(404).json({ success: false, message: "Worker not found" });
     }
 
-    if (requester.role === "admin" && !canManageCity(requester, worker.workerProfile?.city)) {
+    if (requester.role === "admin" && !canManageCity(requester, gate.workerProfile?.city)) {
       return res.status(403).json({ success: false, message: "This worker is outside your managed cities" });
     }
 
+    if (!canViewStaffProfile) {
+      if (!gate.isActive || gate.workerProfile?.verificationStatus !== "approved") {
+        return res.status(403).json({
+          success: false,
+          message: "Missing required permission: 'manage_workers'",
+        });
+      }
+      const publicWorker = await User.findOne({ _id: id, role: "worker" }).select(
+        workerSearchService.PUBLIC_PROJECTION
+      );
+      if (!publicWorker) {
+        return res.status(404).json({ success: false, message: "Worker not found" });
+      }
+      return res.status(200).json({ success: true, worker: publicWorker });
+    }
+
+    const worker = await User.findOne({ _id: id, role: "worker" });
     return res.status(200).json({ success: true, worker });
   } catch (error) {
     next(error);

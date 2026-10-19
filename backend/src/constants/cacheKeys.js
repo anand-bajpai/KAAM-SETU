@@ -46,8 +46,12 @@ export const CacheKeys = Object.freeze({
   categoryListPattern: () => "categories:list:*",
   categoryDetail: (id) => `category:${id}`,
 
-  workersPublic: ({ category, city } = {}) => `workers:public:${normalize(city)}:${normalize(category)}`,
-  workersPublicPattern: () => "workers:public:*",
+  // Phase 18: namespace bumped from "workers:public:" to "workers:public-v2:"
+  // because the cached shape changed (private fields removed). Entries under
+  // the old namespace are never read again. The pattern deletes both namespaces.
+  workersPublic: ({ category, city } = {}) => `workers:public-v2:${normalize(city)}:${normalize(category)}`,
+  // Matches both "workers:public:…" (legacy) and "workers:public-v2:…".
+  workersPublicPattern: () => "workers:public*:*",
 });
 
 export default { TTL, CacheKeys };

@@ -1,13 +1,14 @@
 import mongoose from "mongoose";
 import Booking from "../models/Booking.js";
 import User from "../models/User.js";
-import { cityScopeFilter, canManageCity } from "../utils/scope.js";
+import { cityScopeFilter, canManageCity, applyCityScope } from "../utils/scope.js";
 import { sendNotification, notifyAdminsForCity } from "../services/notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES, ROOMS } from "../constants/socketEvents.js";
 import { findMatchingWorkers } from "../services/workerMatching.service.js";
 import logger from "../utils/logger.js";
 import { parseBookingPrice } from "../utils/bookingPrice.js";
 import { resolveCategory } from "../services/categoryResolver.service.js";
+import { PUBLIC_PROJECTION } from "../services/workerSearch.service.js";
 
 /**
  * Splits a Date into the separate scheduledDate / scheduledTime strings
@@ -73,16 +74,66 @@ function eligibleWorkerFilter({ category, city }) {
  * (both are tie-breakers on top of the hard eligibility filter above —
  * availability is already guaranteed by the filter itself).
  */
-async function findEligibleWorkers({ category, city }, { limit } = {}) {
-  let query = User.find(eligibleWorkerFilter({ category, city })).select(
-    "name phone workerProfile"
-  );
+/**
+ * Which worker fields a booking response may carry (Phase 19, completing Phase 18).
+ *
+ * Booking parties (the customer and the assigned worker) and admins without
+ * manage_workers get the public allow-list, plus the contact phone the booking
+ * UI shows once a worker is assigned. Only super_admin and admins holding
+ * manage_workers get the full staff profile, which is the same rule
+ * GET /workers/:id applies. Scope is enforced by the booking handlers themselves.
+ */
+// Statuses in which a worker may see the customer's address (Phase 5). Before acceptance the
+// request only tells the worker the service, city, and time; the address and phone come with acceptance.
+const WORKER_ADDRESS_STATUSES = new Set(["accepted", "in_progress", "completed"]);
+
+/** The booking as a worker is allowed to see it. Customer and admin views are not affected. */
+export function bookingForWorker(booking) {
+  const obj = typeof booking.toObject === "function" ? booking.toObject() : { ...booking };
+  const visible = WORKER_ADDRESS_STATUSES.has(obj.status);
+  obj.addressVisible = visible;
+  if (!visible) {
+    delete obj.address;
+    if (obj.user && typeof obj.user === "object") {
+      obj.user = { _id: obj.user._id, name: obj.user.name };
+    }
+  }
+  return obj;
+}
+
+export function bookingWorkerSelect(requester) {
+  const canViewStaffProfile = Boolean(requester?.hasPermission?.("manage_workers"));
+  return canViewStaffProfile ? "name phone workerProfile" : `phone ${PUBLIC_PROJECTION}`;
+}
+
+async function findEligibleWorkers({ category, city }, { limit, select = "name phone workerProfile" } = {}) {
+  let query = User.find(eligibleWorkerFilter({ category, city })).select(select);
 
   query = query.sort({ "workerProfile.rating": -1, "workerProfile.completedJobs": -1 });
 
   if (limit) query = query.limit(limit);
 
   return query;
+}
+
+/**
+ * Explains why a conditional lifecycle update matched nothing. A booking
+ * can be reassigned between the authorization read and the write; that is
+ * reported as 409 (the worker no longer holds it) rather than as a generic
+ * invalid-state 400.
+ */
+async function explainLostTransition(bookingId, authorizedWorkerId, verb) {
+  const current = await Booking.findById(bookingId).select("status worker");
+  if (current && authorizedWorkerId && String(current.worker) !== String(authorizedWorkerId)) {
+    return {
+      status: 409,
+      message: "This booking was reassigned to another worker while your request was in progress",
+    };
+  }
+  return {
+    status: 400,
+    message: `Cannot ${verb} a booking in '${current?.status || "unknown"}' state`,
+  };
 }
 
 /**
@@ -99,7 +150,9 @@ export async function listEligibleWorkers(req, res, next) {
       return res.status(400).json({ success: false, message: "category and city are required" });
     }
 
-    const workers = await findEligibleWorkers({ category, city });
+    // The picker shows name, rating and completed jobs only. Full profiles and
+    // unassigned workers' phone numbers are not sent to customers (Phase 19).
+    const workers = await findEligibleWorkers({ category, city }, { select: PUBLIC_PROJECTION });
     res.status(200).json({ success: true, count: workers.length, workers });
   } catch (error) {
     next(error);
@@ -271,7 +324,7 @@ export async function createBooking(req, res, next) {
 export async function listMyBookings(req, res, next) {
   try {
     const bookings = await Booking.find({ user: req.user._id })
-      .populate("worker", "name phone workerProfile")
+      .populate("worker", bookingWorkerSelect(req.user))
       .sort({ createdAt: -1 });
 
     res.status(200).json({ success: true, count: bookings.length, bookings });
@@ -294,7 +347,7 @@ export async function listAssignedBookings(req, res, next) {
       .populate("user", "name phone")
       .sort({ createdAt: -1 });
 
-    res.status(200).json({ success: true, count: bookings.length, bookings });
+    res.status(200).json({ success: true, count: bookings.length, bookings: bookings.map(bookingForWorker) });
   } catch (error) {
     next(error);
   }
@@ -307,13 +360,14 @@ export async function listAssignedBookings(req, res, next) {
 export async function listAllBookings(req, res, next) {
   try {
     // Admins only see bookings inside their managedCities; super_admin sees all.
-    const filter = { ...cityScopeFilter(req.user, "city") };
-    if (req.query.status) filter.status = req.query.status;
-    if (req.query.city) filter.city = req.query.city;
+    const criteria = {};
+    if (req.query.status) criteria.status = req.query.status;
+    if (req.query.city) criteria.city = req.query.city;
+    const filter = applyCityScope(req.user, "city", criteria);
 
     const bookings = await Booking.find(filter)
       .populate("user", "name phone")
-      .populate("worker", "name phone workerProfile")
+      .populate("worker", bookingWorkerSelect(req.user))
       .sort({ createdAt: -1 });
 
     res.status(200).json({ success: true, count: bookings.length, bookings });
@@ -343,7 +397,7 @@ export async function getBookingById(req, res, next) {
 
     const booking = await Booking.findById(id)
       .populate("user", "name phone")
-      .populate("worker", "name phone workerProfile");
+      .populate("worker", bookingWorkerSelect(req.user));
 
     if (!booking) {
       return res.status(404).json({ success: false, message: "Booking not found" });
@@ -360,13 +414,23 @@ export async function getBookingById(req, res, next) {
         return res.status(404).json({ success: false, message: "Booking not found" });
       }
     } else if (requester.role === "admin") {
+      // Phase 3: the list endpoint requires manage_bookings; the detail endpoint must too.
+      if (!requester.hasPermission("manage_bookings")) {
+        return res.status(403).json({
+          success: false,
+          message: "Missing required permission: 'manage_bookings'",
+        });
+      }
       if (!canManageCity(requester, booking.city)) {
         return res.status(403).json({ success: false, message: "This booking is outside your managed cities" });
       }
     }
-    // super_admin: no restriction
+    // super_admin: no restriction (hasPermission() is true for it)
 
-    res.status(200).json({ success: true, booking });
+    res.status(200).json({
+      success: true,
+      booking: requester.role === "worker" ? bookingForWorker(booking) : booking,
+    });
   } catch (error) {
     next(error);
   }
@@ -508,18 +572,18 @@ export async function acceptBooking(req, res, next) {
     // actually flips pending -> accepted in the DB gets a non-null
     // result back; the loser falls through to the 400 below instead of
     // both succeeding and both firing a "booking accepted" notification.
+    // The worker condition pins the write to the assignment this request
+    // was authorized against: if an admin reassigned the booking after the
+    // read above, this matches nothing and the stale worker is refused.
     const updated = await Booking.findOneAndUpdate(
-      { _id: booking._id, status: "pending" },
+      { _id: booking._id, status: "pending", worker: booking.worker },
       { $set: { status: "accepted" } },
       { new: true }
     );
 
     if (!updated) {
-      const current = await Booking.findById(booking._id).select("status");
-      return res.status(400).json({
-        success: false,
-        message: `Cannot accept a booking in '${current?.status || "unknown"}' state`,
-      });
+      const conflict = await explainLostTransition(booking._id, booking.worker, "accept");
+      return res.status(conflict.status).json({ success: false, message: conflict.message });
     }
 
     // Attribute to the assigned worker, even if an admin/super_admin
@@ -566,17 +630,14 @@ export async function rejectBooking(req, res, next) {
     // Atomic conditional update — same race-protection rationale as
     // acceptBooking above.
     const updated = await Booking.findOneAndUpdate(
-      { _id: booking._id, status: "pending" },
+      { _id: booking._id, status: "pending", worker: booking.worker },
       { $set: { status: "rejected", statusReason: req.body.reason } },
       { new: true }
     );
 
     if (!updated) {
-      const current = await Booking.findById(booking._id).select("status");
-      return res.status(400).json({
-        success: false,
-        message: `Cannot reject a booking in '${current?.status || "unknown"}' state`,
-      });
+      const conflict = await explainLostTransition(booking._id, booking.worker, "reject");
+      return res.status(conflict.status).json({ success: false, message: conflict.message });
     }
 
     // No worker identity in this payload — the customer just needs to
@@ -620,17 +681,14 @@ export async function startBooking(req, res, next) {
     // Atomic conditional update — same race-protection rationale as
     // acceptBooking above.
     const updated = await Booking.findOneAndUpdate(
-      { _id: booking._id, status: "accepted" },
+      { _id: booking._id, status: "accepted", worker: booking.worker },
       { $set: { status: "in_progress" } },
       { new: true }
     );
 
     if (!updated) {
-      const current = await Booking.findById(booking._id).select("status");
-      return res.status(400).json({
-        success: false,
-        message: `Cannot start a booking in '${current?.status || "unknown"}' state`,
-      });
+      const conflict = await explainLostTransition(booking._id, booking.worker, "start");
+      return res.status(conflict.status).json({ success: false, message: conflict.message });
     }
 
     notifyBookingEvent({
@@ -683,17 +741,14 @@ export async function completeBooking(req, res, next) {
     }
 
     const updated = await Booking.findOneAndUpdate(
-      { _id: booking._id, status: "in_progress" },
+      { _id: booking._id, status: "in_progress", worker: booking.worker },
       { $set: setFields },
       { new: true }
     );
 
     if (!updated) {
-      const current = await Booking.findById(booking._id).select("status");
-      return res.status(400).json({
-        success: false,
-        message: `Cannot complete a booking in '${current?.status || "unknown"}' state`,
-      });
+      const conflict = await explainLostTransition(booking._id, booking.worker, "complete");
+      return res.status(conflict.status).json({ success: false, message: conflict.message });
     }
 
     await User.findByIdAndUpdate(updated.worker, { $inc: { "workerProfile.completedJobs": 1 } });

@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import Booking from "../models/Booking.js";
 import User from "../models/User.js";
-import { canManageCity, cityScopeFilter } from "../utils/scope.js";
+import { canManageCity, applyCityScope } from "../utils/scope.js";
 import { findMatchingWorkers } from "../services/workerMatching.service.js";
 import { sendNotification } from "../services/notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES, ROOMS } from "../constants/socketEvents.js";
@@ -132,10 +132,13 @@ function buildWhitelistedFilter(query) {
  *     regex match on the (small, already-filtered-by-scope) category
  *     string.
  */
-async function buildSearchFilter(search, scopeFilter) {
+async function buildSearchFilter(search) {
   const term = search.trim();
   if (!term) return null;
 
+  // Returns criteria only — the caller ANDs the admin's city scope on top.
+  // Returning `{ _id }` with no scope here previously let an admin look up
+  // any booking in the platform by its id.
   if (isValidId(term)) {
     return { _id: term };
   }
@@ -156,7 +159,7 @@ async function buildSearchFilter(search, scopeFilter) {
     or.push({ user: { $in: userIds } }, { worker: { $in: userIds } });
   }
 
-  return { ...scopeFilter, $or: or };
+  return { $or: or };
 }
 
 /**
@@ -168,16 +171,16 @@ export async function getAdminBookings(actingUser, query = {}) {
   const page = clampPage(query.page);
   const limit = clampLimit(query.limit);
 
-  const scopeFilter = cityScopeFilter(actingUser, "city");
   const whitelisted = buildWhitelistedFilter(query);
 
-  let filter;
+  let searchCriteria = null;
   if (query.search && String(query.search).trim()) {
-    const searchFilter = await buildSearchFilter(String(query.search), scopeFilter);
-    filter = searchFilter ? { ...searchFilter, ...whitelisted } : { ...scopeFilter, ...whitelisted };
-  } else {
-    filter = { ...scopeFilter, ...whitelisted };
+    searchCriteria = await buildSearchFilter(String(query.search));
   }
+
+  // Scope is ANDed on top of every criterion (filters + search), so neither a
+  // ?city= value nor a search term can widen what the admin can see.
+  const filter = applyCityScope(actingUser, "city", { ...whitelisted, ...(searchCriteria || {}) });
 
   const [bookings, total] = await Promise.all([
     Booking.find(filter)
@@ -210,6 +213,31 @@ async function loadBookingOrThrow(bookingId) {
     throw new ServiceError(404, "Booking not found");
   }
   return booking;
+}
+
+// Re-reads a booking with the same population loadBookingOrThrow applies,
+// so responses keep the shape the admin UI already consumes.
+function populatedBookingById(id) {
+  return Booking.findById(id)
+    .populate("user", "name phone")
+    .populate("worker", "name phone workerProfile.city workerProfile.categories workerProfile.rating");
+}
+
+/**
+ * Conditional write for an admin lifecycle change. Matches only if the
+ * booking is still in the state this request validated against, so a
+ * transition committed by a worker/customer in the meantime is never
+ * overwritten. Returns null when the state moved on.
+ */
+async function writeIfStillInState(bookingId, expected, $set) {
+  return Booking.findOneAndUpdate({ _id: bookingId, ...expected }, { $set }, { new: true })
+    .populate("user", "name phone")
+    .populate("worker", "name phone workerProfile.city workerProfile.categories workerProfile.rating");
+}
+
+async function raceLostError(bookingId, action) {
+  const current = await Booking.findById(bookingId).select("status");
+  return new ServiceError(409, `Cannot ${action} — the booking changed to '${current?.status || "unknown"}' while you were working on it. Reload and try again.`);
 }
 
 export async function getAdminBookingById(actingUser, bookingId) {
@@ -302,13 +330,21 @@ export async function assignWorkerToBooking(actingUser, bookingId, workerId) {
 
   const isReassignment = Boolean(previousWorkerId);
 
-  booking.worker = newWorker._id;
-  booking.updatedBy = actingUser._id;
-  await booking.save();
+  // Conditional on BOTH the status and the current worker that were
+  // validated above, so a concurrent accept/start/complete (or another
+  // admin's reassignment) can't be silently overwritten.
+  const updated = await writeIfStillInState(
+    booking._id,
+    { status: booking.status, worker: booking.worker?._id || booking.worker },
+    { worker: newWorker._id, updatedBy: actingUser._id }
+  );
+  if (!updated) {
+    throw await raceLostError(booking._id, "reassign this booking");
+  }
 
-  await notifyAssignment({ booking, newWorker, previousWorkerId, isReassignment });
+  await notifyAssignment({ booking: updated, newWorker, previousWorkerId, isReassignment });
 
-  return { booking, isReassignment, previousWorkerId, newWorker };
+  return { booking: updated, isReassignment, previousWorkerId, newWorker };
 }
 
 // Kept as a distinct export name too, matching spec section 32's
@@ -397,10 +433,19 @@ export async function cancelBookingAsAdmin(actingUser, bookingId, reason) {
   // touched here (spec sections 21-23). If a refund is ever needed it
   // must go through the existing payment/refund architecture, which
   // this phase does not build.
-  booking.status = "cancelled";
-  booking.statusReason = reason || "Cancelled by admin";
-  booking.updatedBy = actingUser._id;
-  await booking.save();
+  // Conditional on the status validated above: a job completed (or
+  // otherwise moved on) since this admin loaded it must not be cancelled.
+  const updated = await writeIfStillInState(
+    booking._id,
+    { status: booking.status },
+    { status: "cancelled", statusReason: reason || "Cancelled by admin", updatedBy: actingUser._id }
+  );
+  if (!updated) {
+    throw await raceLostError(booking._id, "cancel this booking");
+  }
+  booking.status = updated.status;
+  booking.statusReason = updated.statusReason;
+  booking.updatedBy = updated.updatedBy;
 
   if (workerId) {
     sendNotification({

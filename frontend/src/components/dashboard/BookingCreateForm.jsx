@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { loadBookingDraft, saveBookingDraft, clearBookingDraft } from "../../utils/bookingDraft";
 import { useLocation } from "react-router-dom";
 import { useBookableCategories } from "../../hooks/useBookableCategories";
 import * as bookingService from "../../services/bookingService";
@@ -18,18 +19,25 @@ import * as bookingService from "../../services/bookingService";
  * just a starting selection — the customer can still change it,
  * and the backend re-validates the worker regardless.
  */
+const sessionStore = () => (typeof window !== "undefined" ? window.sessionStorage : null);
+
 function BookingCreateForm({ onCreated }) {
   const routerLocation = useLocation();
   const preset = routerLocation.state || {};
   const BOOKABLE_CATEGORIES = useBookableCategories();
 
-  const [form, setForm] = useState({
-    category: preset.presetCategory || BOOKABLE_CATEGORIES[0]?.id || "",
-    description: "",
-    address: "",
-    city: preset.presetCity || "",
-    scheduledDate: "",
-    scheduledTime: "",
+  // Restores the customer's draft (Phase 4) so a session that ends mid-form does not wipe it.
+  // Route presets still win for category and city.
+  const [form, setForm] = useState(() => {
+    const draft = loadBookingDraft(sessionStore()) || {};
+    return {
+      category: preset.presetCategory || draft.category || BOOKABLE_CATEGORIES[0]?.id || "",
+      description: draft.description ?? "",
+      address: draft.address ?? "",
+      city: preset.presetCity || draft.city || "",
+      scheduledDate: draft.scheduledDate ?? "",
+      scheduledTime: draft.scheduledTime ?? "",
+    };
   });
 
   // If the loaded category list doesn't contain the selected one (e.g.
@@ -41,6 +49,11 @@ function BookingCreateForm({ onCreated }) {
         : { ...f, category: BOOKABLE_CATEGORIES[0]?.id || "" }
     );
   }, [BOOKABLE_CATEGORIES]);
+
+  // Keep the draft in sessionStorage as the customer types (see utils/bookingDraft.js).
+  useEffect(() => {
+    saveBookingDraft(sessionStore(), form);
+  }, [form]);
   const [selectedWorkerId, setSelectedWorkerId] = useState(preset.presetWorkerId || "");
   const [eligibleWorkers, setEligibleWorkers] = useState(null);
   const [loadingWorkers, setLoadingWorkers] = useState(false);
@@ -103,6 +116,7 @@ function BookingCreateForm({ onCreated }) {
         scheduledDate: "",
         scheduledTime: "",
       });
+      clearBookingDraft(sessionStore());
       setEligibleWorkers(null);
       setSelectedWorkerId("");
       onCreated?.(booking);

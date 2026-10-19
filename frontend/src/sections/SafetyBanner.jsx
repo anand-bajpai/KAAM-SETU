@@ -12,7 +12,7 @@ function SafetyBanner() {
           <div>
             <h2 className="font-display text-lg font-semibold !text-white">Your Safety is Our Priority</h2>
             <p className="mt-1 text-xs text-navy-200 sm:text-sm">
-              All professionals are background verified &amp; trained to deliver the best service.
+              Every professional is reviewed by a KaamSetu admin before their profile goes live. Only admin-approved professionals appear in search.
             </p>
           </div>
         </div>

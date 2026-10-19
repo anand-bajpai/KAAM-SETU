@@ -2,6 +2,7 @@ import { Server } from "socket.io";
 import { createAdapter } from "@socket.io/redis-adapter";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { isAccessTokenRevoked } from "../utils/tokens.js";
 import { ROOMS } from "../constants/socketEvents.js";
 import logger from "../utils/logger.js";
 import { createSocketAdapterConnections, closeSocketAdapterConnections } from "../config/redis.js";
@@ -102,6 +103,11 @@ export async function authenticateSocket(socket, next) {
 
     if (!user.isActive) {
       return next(new Error("Account is inactive"));
+    }
+
+    // Phase 3: a socket opened before a password change or logout-all must not stay authorized.
+    if (isAccessTokenRevoked(decoded, user)) {
+      return next(new Error("Session has been revoked"));
     }
 
     // Trusted, server-verified identity — never taken from anything the

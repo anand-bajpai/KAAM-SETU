@@ -26,11 +26,10 @@ function EmergencyBooking() {
                 <FiZap /> Emergency Booking
               </span>
               <h2 className="mt-4 text-2xl sm:text-3xl font-bold text-white max-w-lg">
-                Urgent repair? Get help in 30 minutes.
+                Need an urgent repair?
               </h2>
               <p className="mt-3 text-navy-300 max-w-md">
-                Available 24/7 for electrical faults, plumbing leaks, and other emergencies across
-                serviceable cities.
+                Book an approved professional for electrical faults, plumbing leaks and other urgent repairs. Availability depends on workers in your city.
               </p>
             </div>
 

@@ -36,8 +36,14 @@ const MAX_PAGE_SIZE = 50;
 // client string straight into a Mongo sort spec.
 const SORT_WHITELIST = ["rating", "distance", "jobs", "recent"];
 
-/** Fields returned by every public/search-facing worker listing. */
-const PUBLIC_PROJECTION =
+/**
+ * Fields returned by every public/search-facing worker listing.
+ * Exported so the public listing and the customer detail endpoint use the
+ * same allow-list (Phase 18). Do not add private fields here: address,
+ * location, verifiedBy/verifiedAt, rejectionReason, bio/skills/experience
+ * and profileImage are deliberately excluded.
+ */
+export const PUBLIC_PROJECTION =
   "name workerProfile.categories workerProfile.city workerProfile.rating " +
   "workerProfile.reviewCount workerProfile.completedJobs workerProfile.isAvailable " +
   "workerProfile.verificationStatus";

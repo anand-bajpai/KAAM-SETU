@@ -68,7 +68,8 @@ test("payment.controller.js: successful online verification (checkout + webhook)
 test("payment.controller.js: failed verification (checkout + webhook) logs PAYMENT_FAILED", () => {
   const blocks = auditLogCallBlocks(source);
   const failed = blocks.filter((b) => /AUDIT_ACTIONS\.PAYMENT_FAILED/.test(b));
-  assert.equal(failed.length, 2, "expected two PAYMENT_FAILED audit call sites (verifyPayment + webhook)");
+  // verifyPayment, the webhook payment.failed branch, and the webhook amount/currency mismatch branch (Phase 3).
+  assert.equal(failed.length, 3, "expected three PAYMENT_FAILED audit call sites (verifyPayment + webhook payment.failed + webhook amount mismatch)");
 });
 
 test("payment.controller.js: markCashCollected logs CASH_PAYMENT_CONFIRMED", () => {

@@ -59,10 +59,16 @@ export async function recalculateWorkerRating(workerId) {
   const avgRating = result?.avgRating || 0;
   const reviewCount = result?.count || 0;
 
-  await User.findByIdAndUpdate(workerId, {
-    "workerProfile.rating": Math.round(avgRating * 10) / 10,
-    "workerProfile.reviewCount": reviewCount,
-  });
+  // updateOne: a single conditional-free write that does not return the document (no projection needed).
+  await User.updateOne(
+    { _id: workerId },
+    {
+      $set: {
+        "workerProfile.rating": Math.round(avgRating * 10) / 10,
+        "workerProfile.reviewCount": reviewCount,
+      },
+    }
+  );
 }
 
 /**
@@ -125,7 +131,19 @@ export async function createReview({ actingUser, bookingId, rating, comment }) {
     comment: comment || "",
   });
 
-  await recalculateWorkerRating(booking.worker);
+  // The review is the primary write and it is already saved. The worker's rating is a derived
+  // value that the next review or moderation recalculates, so a failure here is logged, not
+  // shown to the customer as a failed review (Phase 4: a saved review was reported as an error).
+  try {
+    await recalculateWorkerRating(booking.worker);
+  } catch (error) {
+    logger.error("Worker rating recalculation failed after review was saved", {
+      service: "review",
+      workerId: String(booking.worker),
+      reviewId: String(review._id),
+      error: error.message,
+    });
+  }
 
   // Fire-and-forget, after the review + rating write have both
   // committed — a notification failure must never fail the review

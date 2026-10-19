@@ -30,7 +30,7 @@ role+permission (own resource, admin city scope, etc).
 | `GET /` | Yes | `admin` | `manage_workers` | — |
 | `PATCH /me/availability` | Yes | `worker` | — | self only (`req.user._id`); requires `verificationStatus: approved` |
 | `PATCH /me` | Yes | `worker` | — | self only; whitelist-based (`SELF_EDITABLE_*_FIELDS`) — cannot touch `role`/`verificationStatus`/`rating`/etc |
-| `GET /:id` | Yes | any | — | full profile only for self/managing-admin/super_admin; public-safe fields otherwise |
+| `GET /:id` | Yes | any | `manage_workers` for the full staff profile (admin); super_admin unrestricted | self: full profile incl. own rejection reason; super_admin: full; admin with `manage_workers` inside managed city: full; other admin inside city: public-safe fields for approved+active workers, 403 otherwise; customer and other workers: public-safe fields for approved workers, 404 otherwise; admin outside city: 403 (Phase 19) |
 | `PATCH /:id/verification`, `/:id/verify`, `/:id/reject`, `/:id/suspend` | Yes | `admin` | `verify_workers` | worker cannot self-verify (no route exists for it); state-machine-validated transitions |
 
 ## `/api/v1/bookings`
@@ -45,7 +45,7 @@ role+permission (own resource, admin city scope, etc).
 | `PATCH /:id/accept`,`/reject`,`/start`,`/complete` | Yes | `worker`, `admin` | — | worker: own assigned booking only |
 | `GET /stats` | Yes | `admin` | `manage_bookings` | — |
 | `GET /` | Yes | `admin` | `manage_bookings` | — |
-| `GET /:id` | Yes | any | — | user: own only (404 if not); worker: assigned only (404 if not); admin: city scope (403 if outside); super_admin: unrestricted |
+| `GET /:id` | Yes | any | — | user: own only (404 if not); worker: assigned only (404 if not); admin: city scope (403 if outside); super_admin: unrestricted. Embedded `worker` (Phase 18/19): public-safe fields plus `phone` for booking parties and admins without `manage_workers`; full staff profile only for super_admin and admins with `manage_workers`. OPEN: the admin branch checks city only, not `manage_bookings` (see PHASE_19 report) |
 
 ## `/api/v1/admin/bookings` (Phase 9B)
 

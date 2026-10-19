@@ -32,6 +32,28 @@ export function canManageCity(user, city) {
 }
 
 /**
+ * Combines the requesting user's city scope with request-supplied
+ * criteria using `$and`, so the criteria can narrow the result but can
+ * never replace or widen the scope.
+ *
+ * Do NOT merge with `{ ...scope, ...criteria }` or assign
+ * `filter.city = requestCity` after spreading the scope: a request
+ * value for the same key silently overwrites the scope and leaks other
+ * cities' data (see __integration_tests__/adminCityScope.integration.test.js).
+ *
+ *   const filter = applyCityScope(req.user, "city", { status: req.query.status });
+ */
+export function applyCityScope(user, fieldPath = "city", criteria = {}) {
+  const scope = cityScopeFilter(user, fieldPath);
+  const hasScope = Object.keys(scope).length > 0;
+  const hasCriteria = Object.keys(criteria).length > 0;
+
+  if (!hasScope) return { ...criteria };
+  if (!hasCriteria) return scope;
+  return { $and: [scope, criteria] };
+}
+
+/**
  * Builds a Mongo filter fragment that restricts a query to the
  * requesting admin's managed cities. super_admin gets `{}` (no
  * restriction). `fieldPath` lets callers point at the right field,

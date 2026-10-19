@@ -55,6 +55,7 @@ export default {
         "float-delayed": "float 6s ease-in-out 2s infinite",
         "spin-slow": "spin 12s linear infinite",
         marquee: "marquee 30s linear infinite",
+        "sheet-up": "sheet-up 0.25s ease-out",
       },
       keyframes: {
         float: {
@@ -64,6 +65,10 @@ export default {
         marquee: {
           "0%": { transform: "translateX(0)" },
           "100%": { transform: "translateX(-50%)" },
+        },
+        "sheet-up": {
+          from: { transform: "translateY(100%)" },
+          to: { transform: "translateY(0)" },
         },
       },
     },

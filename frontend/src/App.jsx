@@ -1,10 +1,12 @@
 import { lazy } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 import MainLayout from "./layouts/MainLayout";
 import Home from "./pages/Home/Home";
 import { AuthProvider } from "./context/AuthContext";
 import { SocketProvider } from "./context/SocketContext";
+import { LocationProvider } from "./context/LocationContext";
+import useIsMobile from "./hooks/useIsMobile";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import GuestOnly from "./components/auth/GuestOnly";
 
@@ -37,20 +39,47 @@ const BookingDetails = lazy(() => import("./pages/Bookings/BookingDetails"));
 const WorkerPublicProfile = lazy(() => import("./pages/Workers/WorkerPublicProfile"));
 const LegalPage = lazy(() => import("./pages/Legal/LegalPage"));
 
+// Mobile app flow (phone-sized screens only). See src/mobile/.
+const Splash = lazy(() => import("./mobile/Splash"));
+const Welcome = lazy(() => import("./mobile/Welcome"));
+const MobileLogin = lazy(() => import("./mobile/MobileLogin"));
+const MobileRegister = lazy(() => import("./mobile/MobileRegister"));
+const MobileHome = lazy(() => import("./mobile/MobileHome"));
+const MobileBook = lazy(() => import("./mobile/MobileBook"));
+const MobileBookings = lazy(() => import("./mobile/MobileBookings"));
+const MobileWallet = lazy(() => import("./mobile/MobileWallet"));
+const MobileProfile = lazy(() => import("./mobile/MobileProfile"));
+
 function App() {
+  const isMobile = useIsMobile();
+
+  // On phones: mobile screens. On desktop: the existing site. Mobile-only
+  // routes fall back to the desktop home so the desktop site is unchanged.
+  const mobileOnly = (el, fallback = "/") => (isMobile ? el : <Navigate to={fallback} replace />);
+  const mobileOr = (mobileEl, desktopEl) => (isMobile ? mobileEl : desktopEl);
+
   return (
     <HelmetProvider>
       <BrowserRouter>
         <AuthProvider>
+          <LocationProvider>
           <SocketProvider>
           <Routes>
             <Route element={<MainLayout />}>
-              <Route path="/" element={<Home />} />
+              <Route path="/" element={mobileOr(<Splash />, <Home />)} />
 
               {/* Auth */}
-              <Route path="/login" element={<Login />} />
-              <Route path="/register" element={<Register />} />
+              <Route path="/login" element={mobileOr(<MobileLogin />, <Login />)} />
+              <Route path="/register" element={mobileOr(<MobileRegister />, <Register />)} />
               <Route path="/register-worker" element={<GuestOnly><RegisterWorker /></GuestOnly>} />
+
+              {/* Mobile customer app (phone only). */}
+              <Route path="/welcome" element={mobileOnly(<Welcome />, "/login")} />
+              <Route path="/app" element={mobileOnly(<MobileHome />)} />
+              <Route path="/app/book" element={mobileOnly(<MobileBook />)} />
+              <Route path="/app/bookings" element={mobileOnly(<MobileBookings />)} />
+              <Route path="/app/wallet" element={mobileOnly(<MobileWallet />)} />
+              <Route path="/app/profile" element={mobileOnly(<MobileProfile />)} />
               <Route path="/unauthorized" element={<Unauthorized />} />
 
               {/* PHASE 10B — email verification / password reset */}
@@ -222,6 +251,7 @@ function App() {
             </Route>
           </Routes>
           </SocketProvider>
+          </LocationProvider>
         </AuthProvider>
       </BrowserRouter>
     </HelmetProvider>

@@ -1,6 +1,5 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
-import { FiFacebook, FiInstagram, FiTwitter, FiLinkedin, FiYoutube, FiSend } from "react-icons/fi";
+import { FiFacebook, FiInstagram, FiTwitter, FiLinkedin, FiYoutube } from "react-icons/fi";
 import Container from "../common/Container";
 import { useShowWorkerPromos } from "../../hooks/useShowWorkerPromos";
 import { APP_NAME, APP_TAGLINE, FOOTER_LINKS, SOCIAL_LINKS, CONTACT } from "../../constants";
@@ -40,16 +39,6 @@ function FooterColumn({ title, links }) {
 }
 
 function Footer() {
-  const [email, setEmail] = useState("");
-  const [submitted, setSubmitted] = useState(false);
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!email) return;
-    // Newsletter API integration ready — wire to services/api.js
-    setSubmitted(true);
-    setEmail("");
-  };
 
   return (
     <footer className="bg-navy-900 text-navy-200 pt-10 pb-6 sm:pt-12">
@@ -64,28 +53,13 @@ function Footer() {
             </a>
             <p className="mt-4 text-sm text-navy-300 max-w-xs">{APP_TAGLINE}</p>
 
-            <form onSubmit={handleSubmit} className="mt-6 flex max-w-sm">
-              <label htmlFor="newsletter-email" className="sr-only">
-                Email address
-              </label>
-              <input
-                id="newsletter-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email"
-                className="flex-1 rounded-l-full bg-white/10 border border-white/10 px-4 py-2.5 text-sm text-white placeholder:text-navy-400 focus:outline-none focus:ring-2 focus:ring-orange-500"
-              />
-              <button
-                type="submit"
-                aria-label="Subscribe to newsletter"
-                className="rounded-r-full bg-orange-500 px-4 py-2.5 text-white hover:bg-orange-600 transition-colors"
-              >
-                <FiSend />
-              </button>
-            </form>
-            {submitted && <p className="mt-2 text-xs text-orange-400">Thanks for subscribing!</p>}
+            <p className="mt-6 text-sm text-navy-300 max-w-xs">
+              Updates and offers are not sent yet.{" "}
+              <Link to="/contact" className="text-orange-400 hover:text-orange-300 underline">
+                Contact us
+              </Link>{" "}
+              for questions.
+            </p>
           </div>
 
           <FooterColumn title="Company" links={FOOTER_LINKS.company} />

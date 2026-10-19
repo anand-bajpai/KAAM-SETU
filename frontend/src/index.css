@@ -76,7 +76,7 @@
 
   /* Phone: horizontal swipe row; tablet+: normal grid (saves a lot of scrolling). */
   .swipe-row {
-    @apply -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2
+    @apply -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2
       [scrollbar-width:none] [&::-webkit-scrollbar]:hidden
       sm:mx-0 sm:grid sm:snap-none sm:overflow-visible sm:px-0 sm:pb-0;
   }

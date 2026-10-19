@@ -600,6 +600,13 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
 
+    // Access tokens issued before this instant are revoked (see utils/tokens.js).
+    tokensValidAfter: { type: Date, default: null },
+
+    // Account lockout after repeated failed sign-ins (utils/loginLockout.js).
+    failedLoginCount: { type: Number, default: 0, min: 0 },
+    lockedUntil: { type: Date, default: null },
+
     passwordResetExpires: {
       type: Date,
       default: null,

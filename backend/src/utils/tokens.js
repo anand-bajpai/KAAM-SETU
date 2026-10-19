@@ -83,3 +83,21 @@ export default {
   safeCompareHash,
   minutesFromNow,
 };
+
+/**
+ * Access-token revocation (Phase 3). A token is revoked when it was issued before the
+ * account's `tokensValidAfter` cutoff, which is set by password change, password reset,
+ * Google re-linking, and logout-all. New tokens carry `iatMs` (milliseconds), so a token
+ * issued just after a revocation is never revoked by the same cutoff. Older tokens without
+ * `iatMs` fall back to the whole-second `iat`. A token with neither claim is treated as
+ * revoked once a cutoff exists (fail closed).
+ */
+export function isAccessTokenRevoked(decoded, user) {
+  if (!user || !user.tokensValidAfter) return false;
+  const cutoffMs = new Date(user.tokensValidAfter).getTime();
+  let issuedMs = 0;
+  if (typeof decoded?.iatMs === "number") issuedMs = decoded.iatMs;
+  else if (typeof decoded?.iat === "number") issuedMs = decoded.iat * 1000;
+  return issuedMs < cutoffMs;
+}
+

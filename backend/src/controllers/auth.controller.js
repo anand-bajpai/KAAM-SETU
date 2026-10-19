@@ -23,6 +23,8 @@ import { normalizePhone, isValidPhone, looksLikeEmail } from "../utils/phone.js"
 import cloudinary from "../config/cloudinary.js";
 import { verifyGoogleCredential } from "../config/google.js";
 import { resolveCategories } from "../services/categoryResolver.service.js";
+import { isStrictEmailAddress } from "../utils/emailAddress.js";
+import { LOGIN_MAX_FAILURES, LOGIN_LOCK_MINUTES, isLockedOut, lockoutMinutesRemaining } from "../utils/loginLockout.js";
 
 /**
  * ============================================================
@@ -105,6 +107,9 @@ const generateToken = (user) => {
     {
       id: user._id.toString(),
       role: user.role,
+      // Millisecond issue time: lets isAccessTokenRevoked() compare against
+      // tokensValidAfter without treating a token minted just after a revocation as revoked.
+      iatMs: Date.now(),
     },
     process.env.JWT_SECRET,
     {
@@ -285,6 +290,13 @@ export const register = async (req, res, next) => {
     const normalizedEmail = normalizeEmail(email);
     const normalizedPhone = normalizePhone(phone);
 
+    if (!isStrictEmailAddress(normalizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid email address",
+      });
+    }
+
     if (!isValidPhone(normalizedPhone)) {
       return res.status(400).json({
         success: false,
@@ -445,6 +457,13 @@ export const registerWorker = async (
     const normalizedEmail = normalizeEmail(email);
     const normalizedPhone = normalizePhone(phone);
 
+    if (!isStrictEmailAddress(normalizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid email address",
+      });
+    }
+
     if (!isValidPhone(normalizedPhone)) {
       return res.status(400).json({
         success: false,
@@ -599,6 +618,23 @@ export const registerWorker = async (
 // spec section 6). Never logs the submitted password.
 // ============================================================
 
+/**
+ * Counts a failed password for this account and locks it at LOGIN_MAX_FAILURES.
+ * Both writes are conditional single-document updates, so they are atomic on MongoDB.
+ */
+async function recordFailedLogin(userId) {
+  await User.updateOne({ _id: userId }, { $inc: { failedLoginCount: 1 } });
+  await User.updateOne(
+    { _id: userId, failedLoginCount: { $gte: LOGIN_MAX_FAILURES } },
+    {
+      $set: {
+        lockedUntil: new Date(Date.now() + LOGIN_LOCK_MINUTES * 60 * 1000),
+        failedLoginCount: 0,
+      },
+    }
+  );
+}
+
 function auditLoginAttempt(req, { user, success, reason, normalizedEmail }) {
   logAuditAction(req, {
     action: success ? AUDIT_ACTIONS.LOGIN_SUCCESS : AUDIT_ACTIONS.LOGIN_FAILED,
@@ -715,6 +751,19 @@ export const login = async (
     }
 
     // --------------------------------------------------------
+    // Account lockout (checked before the password, so a locked account reveals nothing)
+    // --------------------------------------------------------
+
+    if (isLockedOut(user)) {
+      auditLoginAttempt(req, { user, success: false, reason: "account_locked", normalizedEmail: normalizedEmail || normalizedPhone });
+
+      return res.status(423).json({
+        success: false,
+        message: `Too many failed sign-in attempts. Try again in ${lockoutMinutesRemaining(user)} minute(s).`,
+      });
+    }
+
+    // --------------------------------------------------------
     // Compare password
     // --------------------------------------------------------
 
@@ -722,6 +771,7 @@ export const login = async (
       await user.comparePassword(password);
 
     if (!passwordMatch) {
+      await recordFailedLogin(user._id);
       auditLoginAttempt(req, { user, success: false, reason: "invalid_password", normalizedEmail: normalizedEmail || normalizedPhone });
 
       return res.status(401).json({
@@ -731,10 +781,12 @@ export const login = async (
     }
 
     // --------------------------------------------------------
-    // Update last login
+    // Update last login; a successful sign-in clears the failure counter and any lock
     // --------------------------------------------------------
 
     user.lastLogin = new Date();
+    user.failedLoginCount = 0;
+    user.lockedUntil = null;
 
     /**
      * save() will NOT hash password again because
@@ -911,6 +963,7 @@ export const googleAuth = async (req, res, next) => {
         if (!user.isVerified) {
           user.password = crypto.randomBytes(32).toString("hex"); // hashed by the pre-save hook
           await revokeAllSessions(user._id);
+          user.tokensValidAfter = new Date(); // access tokens minted before the re-link are revoked
         }
       }
 
@@ -1421,6 +1474,13 @@ export const createStaff = async (
     const normalizedEmail =
       normalizeEmail(email);
 
+    if (!isStrictEmailAddress(normalizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid email address",
+      });
+    }
+
     // --------------------------------------------------------
     // Duplicate email
     // --------------------------------------------------------
@@ -1654,24 +1714,50 @@ export const verifyEmail = async (req, res, next) => {
       return invalidResponse();
     }
 
+    // Reserve this attempt ATOMICALLY before comparing. The filter pins the
+    // OTP identity (otpHash) and requires attempts < MAX, so a burst of
+    // parallel requests cannot all read the same count and each get a guess
+    // in: only as many requests as remain under the cap ever reach the
+    // comparison below. (A read-compare-then-save here let concurrent guesses
+    // bypass the cap — see __integration_tests__/otpAttemptCap.integration.test.js.)
+    const reserved = await User.updateOne(
+      { _id: user._id, otpHash: user.otpHash, otpAttempts: { $lt: OTP_MAX_ATTEMPTS } },
+      { $inc: { otpAttempts: 1 } }
+    );
+    if (reserved.modifiedCount !== 1) {
+      return invalidResponse();
+    }
+
     const isMatch = safeCompareHash(String(otp).trim(), user.otpHash);
 
     if (!isMatch) {
-      user.otpAttempts += 1;
-      await user.save({ validateBeforeSave: false });
       return invalidResponse();
     }
 
     // --------------------------------------------------------
-    // Success — mark verified, clear OTP (single-use)
+    // Success — mark verified, consume the OTP (single-use). Conditional on
+    // the same OTP hash, so a concurrent correct submission can't verify twice.
     // --------------------------------------------------------
 
-    user.isVerified = true;
-    user.otpHash = null;
-    user.otpExpires = null;
-    user.otpPurpose = null;
-    user.otpAttempts = 0;
-    await user.save({ validateBeforeSave: false });
+    const consumed = await User.updateOne(
+      { _id: user._id, otpHash: user.otpHash },
+      {
+        $set: {
+          isVerified: true,
+          otpHash: null,
+          otpExpires: null,
+          otpPurpose: null,
+          otpAttempts: 0,
+        },
+      }
+    );
+    if (consumed.modifiedCount !== 1) {
+      const latest = await User.findById(user._id).select("isVerified");
+      if (latest?.isVerified) {
+        return res.status(200).json({ success: true, message: "Email already verified" });
+      }
+      return invalidResponse();
+    }
 
     // PHASE 10C-1 — req.user does not exist on this public endpoint;
     // the just-verified `user` is passed as an explicit actor.
@@ -1876,6 +1962,7 @@ export const resetPassword = async (req, res, next) => {
     // Token is single-use — clear it as part of the same save.
     user.passwordResetTokenHash = null;
     user.passwordResetExpires = null;
+    user.tokensValidAfter = new Date(); // revoke every existing access token
 
     await user.save();
     await revokeAllSessions(user._id);
@@ -1974,6 +2061,7 @@ export const changePassword = async (req, res, next) => {
     }
 
     user.password = newPassword;
+    user.tokensValidAfter = new Date(); // revoke every existing access token (this device re-authenticates via the refresh cookie)
     await user.save();
 
     // Sign out every other device, then keep this one signed in.
@@ -2047,6 +2135,7 @@ export const logout = async (req, res, next) => {
 
 export const logoutAll = async (req, res, next) => {
   try {
+    await User.updateOne({ _id: req.user._id }, { $set: { tokensValidAfter: new Date() } });
     await revokeAllSessions(req.user._id);
     clearRefreshCookie(res);
     logAuditAction(req, {

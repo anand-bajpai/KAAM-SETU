@@ -60,7 +60,8 @@ test("queueEmail: queue available -> adds a job with a deterministic id and does
   assert.equal(addCalls.length, 1);
   assert.equal(addCalls[0].name, EMAIL_JOB_TYPES.VERIFICATION_OTP);
   assert.deepEqual(addCalls[0].data, payload);
-  assert.equal(addCalls[0].opts.jobId, `email:${EMAIL_JOB_TYPES.VERIFICATION_OTP}:u1:hash-aaaa1111bbb`);
+  assert.equal(addCalls[0].opts.jobId, `email-${EMAIL_JOB_TYPES.VERIFICATION_OTP}-u1-hash-aaaa1111bbb`);
+  assert.equal(addCalls[0].opts.jobId.includes(":"), false, "BullMQ rejects custom job ids containing ':'");
   assert.equal(processMock.mock.callCount(), 0, "must not also run the inline fallback when enqueue succeeds");
 });
 
@@ -194,7 +195,8 @@ test("queueNotificationEmit: queue available -> adds a job keyed by notification
   assert.equal(addCalls.length, 1);
   assert.equal(addCalls[0].name, "booking:accepted");
   assert.deepEqual(addCalls[0].data, { room: "user:u1", event: "booking:accepted", payload });
-  assert.equal(addCalls[0].opts.jobId, "notification:n1");
+  assert.equal(addCalls[0].opts.jobId, "notification-n1");
+  assert.equal(addCalls[0].opts.jobId.includes(":"), false, "BullMQ rejects custom job ids containing ':'");
   assert.equal(processMock.mock.callCount(), 0, "must not also run the inline fallback when enqueue succeeds");
 });
 

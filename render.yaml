@@ -1,0 +1,92 @@
+# ==================================================================
+# Render Blueprint — KaamSetu Monorepo
+# ==================================================================
+# Placed at repo root for automatic Render Blueprint discovery.
+# Targets the Express backend service with rootDir: backend.
+# ==================================================================
+
+services:
+  - type: web
+    name: kaamsetu-backend
+    runtime: node
+    rootDir: backend
+    plan: starter
+    region: oregon
+    branch: main
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/v1/health/ready
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+      - key: MONGO_URI
+        sync: false
+
+      - key: JWT_SECRET
+        sync: false
+
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+
+      - key: JWT_EXPIRES_IN
+        value: 7d
+
+      - key: CLIENT_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+
+      - key: TRUST_PROXY
+        value: "1"
+
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: PLATFORM_COMMISSION_PERCENT
+        value: "10"
+
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_PORT
+        value: "587"
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_PASSWORD
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+
+      - key: REDIS_URL
+        sync: false
+
+      - key: EMAIL_WORKER_CONCURRENCY
+        value: "5"
+
+      - key: NOTIFICATION_WORKER_CONCURRENCY
+        value: "10"
+
+      - key: CLEANUP_WORKER_CONCURRENCY
+        value: "1"
+      - key: CLEANUP_CRON
+        value: "0 3 * * *"
+
+      - key: LOG_LEVEL
+        value: info
+      - key: GLOBAL_RATE_LIMIT_MAX
+        value: "300"
+      - key: SLOW_REQUEST_MS
+        value: "1000"

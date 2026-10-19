@@ -207,7 +207,7 @@ function WorkerJobsPanel({ isApproved }) {
                   <p className="font-medium capitalize text-slate-900">{b.category}</p>
                   <p className="text-sm text-slate-600">{b.description}</p>
                   <p className="mt-1 text-sm text-slate-500">
-                    {b.address}, {b.city}
+                    {b.addressVisible === false ? `${b.city} · full address shared when you accept` : `${b.address}, ${b.city}`}
                   </p>
                   <p className="text-xs text-slate-400">{formatScheduledFor(b.scheduledFor)}</p>
                   {b.user?.name && (

@@ -1,0 +1,32 @@
+import puppeteer from "puppeteer-core";
+import chromium from "@sparticuz/chromium";
+const CHROME = process.env.CHROME_PATH || (await chromium.executablePath());
+const API = process.env.API_URL || "http://127.0.0.1:5055/api/v1", APP = process.env.APP_URL || "http://127.0.0.1:4173", PW = process.env.E2E_PASSWORD;
+if (!PW) throw new Error("Set E2E_PASSWORD (the synthetic password used by seed-ui.mjs).");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const args = (await chromium.args).filter((a) => !a.startsWith("--headless") && a !== "--single-process");
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: [...args, "--headless=new"] });
+const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 900 });
+const out = {};
+await page.goto(`${APP}/login`, { waitUntil: "networkidle0", timeout: 45000 });
+await page.type('input[name="identifier"]', "customer@ui.test.local"); await page.type('input[name="password"]', PW);
+await Promise.all([page.click('button[type="submit"]'), page.waitForNavigation({ waitUntil: "networkidle0", timeout: 30000 }).catch(() => null)]);
+await page.goto(`${APP}/account/profile`, { waitUntil: "networkidle0", timeout: 45000 }); await sleep(1500);
+await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => /^\s*Edit profile\s*$/.test(b.innerText))?.click());
+await sleep(800);
+const nameInput = await page.$('input[name="name"]');
+out.nameFieldFound = !!nameInput;
+if (nameInput) {
+  const newName = `Test Customer ${Date.now() % 1000}`;
+  await page.evaluate(() => { const i = document.querySelector('input[name="name"]'); i.focus(); i.select(); });
+  await page.keyboard.type(newName);
+  await page.evaluate(() => document.querySelector('input[name="name"]').form.querySelector('button[type="submit"]').click());
+  await sleep(2500);
+  const token = (await (await fetch(`${API}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "customer@ui.test.local", password: PW }) })).json()).token;
+  const me = await (await fetch(`${API}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })).json();
+  out.serverName = me.user?.name ?? me.name ?? null;
+  out.nameSaved = out.serverName === newName;
+  out.successMessage = await page.evaluate(() => /saved|updated|success/i.test(document.body.innerText));
+}
+await browser.close();
+console.log(JSON.stringify(out, null, 2));

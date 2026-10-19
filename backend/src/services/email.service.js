@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { assertSingleRecipient } from "../utils/emailAddress.js";
 import logger from "../utils/logger.js";
 
 /**
@@ -84,6 +85,10 @@ function getTransporter() {
  * logging below — never the recipient, subject, or body.
  */
 export async function sendEmail({ to, subject, html, text, type }) {
+  // Phase 3: refuse anything that is not exactly one valid address, before any
+  // transport work, so a malformed recipient can never reach SMTP.
+  assertSingleRecipient(to);
+
   if (!isEmailConfigured()) {
     if (process.env.NODE_ENV === "production") {
       logger.error("Email service is not configured", { provider: "smtp", type });

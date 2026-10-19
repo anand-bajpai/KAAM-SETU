@@ -77,6 +77,35 @@ function mockNext() {
 }
 
 /** Chainable, awaitable stand-in for a Mongoose Query (mirrors booking.controller.unit.test.js). */
+/**
+ * Emulates User.updateOne for the in-memory fake user, following MongoDB's
+ * semantics for the operators verifyEmail uses: equality and $lt in the
+ * filter, $inc and $set in the update. Returns { modifiedCount } like the
+ * driver so the controller's conditional-write branches are exercised.
+ * Mirrors the real persistence path (verifyEmail now reserves attempts and
+ * consumes the OTP through updateOne instead of save()).
+ */
+function emulateUpdateOne(t, user) {
+  t.mock.method(User, "updateOne", async (filter, update) => {
+    for (const [key, cond] of Object.entries(filter)) {
+      if (key === "_id") {
+        if (String(user._id) !== String(cond)) return { modifiedCount: 0 };
+      } else if (cond && typeof cond === "object" && "$lt" in cond) {
+        if (!(user[key] < cond.$lt)) return { modifiedCount: 0 };
+      } else if (user[key] !== cond) {
+        return { modifiedCount: 0 };
+      }
+    }
+    for (const [field, delta] of Object.entries(update.$inc || {})) {
+      user[field] = (user[field] || 0) + delta;
+    }
+    for (const [field, value] of Object.entries(update.$set || {})) {
+      user[field] = value;
+    }
+    return { modifiedCount: 1 };
+  });
+}
+
 function queryResolving(value) {
   return {
     select: () => queryResolving(value),
@@ -123,6 +152,7 @@ test("verifyEmail: valid OTP marks the user verified (single request)", async (t
   });
 
   t.mock.method(User, "findOne", () => queryResolving(user));
+  emulateUpdateOne(t, user);
 
   const req = { body: { email: user.email, otp: rawOtp } };
   const res = mockRes();
@@ -146,6 +176,7 @@ test("verifyEmail: invalid OTP is rejected and does not verify the account", asy
   });
 
   t.mock.method(User, "findOne", () => queryResolving(user));
+  emulateUpdateOne(t, user);
 
   const req = { body: { email: user.email, otp: "000000" } };
   const res = mockRes();
@@ -298,6 +329,9 @@ test("login: wrong password on a phone-identified account is rejected", async (t
     comparePassword: async () => false,
   });
   t.mock.method(User, "findOne", () => queryResolving(user));
+  // A failed sign-in now increments the account's failure counter (Phase 3 lockout). The fake user is not
+  // persisted, so the write is stubbed; the assertion below is unchanged.
+  t.mock.method(User, "updateOne", async () => ({ modifiedCount: 1 }));
 
   const req = { body: { identifier: "9876543210", password: "wrong" }, ip: "127.0.0.1", headers: {} };
   const res = mockRes();

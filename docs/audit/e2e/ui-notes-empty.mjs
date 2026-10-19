@@ -1,0 +1,15 @@
+import puppeteer from "puppeteer-core";
+import chromium from "@sparticuz/chromium";
+const CHROME = process.env.CHROME_PATH || (await chromium.executablePath());
+const APP = process.env.APP_URL || "http://127.0.0.1:4173", PW = process.env.E2E_PASSWORD;
+if (!PW) throw new Error("Set E2E_PASSWORD (the synthetic password used by seed-ui.mjs).");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const args = (await chromium.args).filter((a) => !a.startsWith("--headless") && a !== "--single-process");
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: [...args, "--headless=new"] });
+const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 900 });
+await page.goto(`${APP}/login`, { waitUntil: "networkidle0", timeout: 45000 });
+await page.type('input[name="identifier"]', "customer@ui.test.local"); await page.type('input[name="password"]', PW);
+await Promise.all([page.click('button[type="submit"]'), page.waitForNavigation({ waitUntil: "networkidle0", timeout: 30000 }).catch(() => null)]);
+await page.goto(`${APP}/notifications`, { waitUntil: "networkidle0", timeout: 45000 }); await sleep(1500);
+console.log(JSON.stringify({ emptyMessage: await page.evaluate(() => document.body.innerText.includes("You have no notifications yet.")) }));
+await browser.close();
