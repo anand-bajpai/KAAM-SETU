@@ -12,6 +12,7 @@ import WorkerProfileHub from "../../components/dashboard/WorkerProfileHub";
 import WorkerJobsPanel from "../../components/dashboard/WorkerJobsPanel";
 import WorkerEarningsHistory from "../../components/dashboard/WorkerEarningsHistory";
 import WorkerBalanceCard from "../../components/dashboard/WorkerBalanceCard";
+import WorkerBottomNav from "../../components/dashboard/WorkerBottomNav";
 
 const STATUS_COPY = {
   pending: {
@@ -142,7 +143,15 @@ function WorkerDashboard() {
     },
   ];
 
-  return <AdminPanelLayout sections={sections} />;
+  return (
+    <>
+      {/* Bottom padding keeps the last card clear of the phone tab bar. */}
+      <div className="pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <AdminPanelLayout sections={sections} mobileTabs={false} />
+      </div>
+      <WorkerBottomNav />
+    </>
+  );
 }
 
 function EarningsSection() {

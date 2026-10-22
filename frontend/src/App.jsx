@@ -24,6 +24,7 @@ const ResetPassword = lazy(() => import("./pages/Auth/ResetPassword"));
 const ChangePassword = lazy(() => import("./pages/Auth/ChangePassword"));
 const Profile = lazy(() => import("./pages/Account/Profile"));
 const Settings = lazy(() => import("./pages/Account/Settings"));
+const WorkerVerification = lazy(() => import("./pages/Workers/WorkerVerification"));
 const WorkerSearch = lazy(() => import("./pages/Workers/WorkerSearch"));
 const ServiceCatalog = lazy(() => import("./pages/Services/ServiceCatalog"));
 const UserDashboard = lazy(() => import("./pages/Dashboard/UserDashboard"));
@@ -138,6 +139,14 @@ function App() {
                 element={
                   <ProtectedRoute roles={["worker"]}>
                     <WorkerDashboard />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/worker/verification"
+                element={
+                  <ProtectedRoute roles={["worker"]}>
+                    <WorkerVerification />
                   </ProtectedRoute>
                 }
               />

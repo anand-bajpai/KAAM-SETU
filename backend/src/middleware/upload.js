@@ -53,3 +53,31 @@ export function uploadSinglePhoto(req, res, next) {
 }
 
 export default upload;
+
+/**
+ * Verification documents: JPEG / PNG / WEBP photos or a PDF, max 5MB.
+ * Same memory-storage approach as the profile photo — the buffer goes
+ * straight to Cloudinary and is never written to disk.
+ */
+const DOCUMENT_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
+
+const documentUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_FILE_SIZE_BYTES, files: 1 },
+  fileFilter(req, file, cb) {
+    if (!DOCUMENT_MIME_TYPES.has(file.mimetype)) {
+      return cb(new Error("Only JPEG, PNG, WEBP images or PDF files are allowed"));
+    }
+    return cb(null, true);
+  },
+});
+
+/** Single-file upload for the `document` field, with a friendly 400 on failure. */
+export function uploadSingleDocument(req, res, next) {
+  documentUpload.single("document")(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ success: false, message: err.message || "Document upload failed" });
+    }
+    return next();
+  });
+}

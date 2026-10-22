@@ -35,3 +35,27 @@ export const getBookingMatchingWorkers = async (bookingId, params) => {
   const { data } = await apiClient.get(`/admin/bookings/${bookingId}/matching-workers`, { params });
   return data;
 };
+
+// ---- Verification documents (worker self-service) ----
+
+/** Which verification document types this worker has uploaded. */
+export const listMyDocuments = async () => {
+  const { data } = await apiClient.get("/workers/me/documents");
+  return data;
+};
+
+/**
+ * Uploads (or replaces) one verification document. `docType` is one of
+ * aadhaar | pan | certificate; the file is an image or PDF up to 5MB.
+ */
+export const uploadMyDocument = async (docType, file, onUploadProgress) => {
+  const formData = new FormData();
+  formData.append("docType", docType);
+  formData.append("document", file);
+  const { data } = await apiClient.post("/workers/me/documents", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+    timeout: 60000,
+    onUploadProgress,
+  });
+  return data;
+};

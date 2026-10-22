@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { protect, authorize, requirePermission } from "../middleware/auth.js";
+import { uploadSingleDocument } from "../middleware/upload.js";
 import {
   listWorkers,
   listPublicWorkers,
@@ -13,6 +14,9 @@ import {
   searchWorkers,
   getMatchingWorkers,
   getWorkerProfileById,
+  listMyDocuments,
+  uploadMyDocument,
+  listWorkerDocuments,
 } from "../controllers/worker.controller.js";
 
 const router = Router();
@@ -39,6 +43,11 @@ router.get("/", protect, authorize("admin"), requirePermission("manage_workers")
 router.patch("/me/availability", protect, authorize("worker"), updateMyAvailability);
 router.patch("/me", protect, authorize("worker"), updateMyProfile);
 
+// Verification documents (Aadhaar, PAN, certificate). Auth runs before the
+// file is read, so anonymous requests never stream data to memory.
+router.get("/me/documents", protect, authorize("worker"), listMyDocuments);
+router.post("/me/documents", protect, authorize("worker"), uploadSingleDocument, uploadMyDocument);
+
 // Worker details — visibility rules (own profile / managed city / public
 // fields only) are enforced inside the controller since they differ per role.
 router.get("/:id", protect, getWorkerById);
@@ -47,6 +56,9 @@ router.get("/:id", protect, getWorkerById);
 // admins additionally need the "verify_workers" permission on their adminProfile.
 // Every transition is validated against the VERIFICATION_TRANSITIONS state
 // machine in the controller (e.g. pending -> approved directly is rejected).
+// Admin view of a worker's uploaded verification documents (city-scoped in the controller).
+router.get("/:id/documents", protect, authorize("admin"), requirePermission("manage_workers"), listWorkerDocuments);
+
 router.patch("/:id/verification", protect, authorize("admin"), requirePermission("verify_workers"), verifyWorker);
 
 // Backward-compatible aliases — same handlers as above, kept so any existing

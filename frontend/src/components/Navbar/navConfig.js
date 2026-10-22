@@ -1,3 +1,4 @@
+import { FiUser, FiSettings, FiShield, FiHelpCircle, FiLock } from "react-icons/fi";
 import { NAV_LINKS } from "../../constants";
 
 /**
@@ -60,3 +61,29 @@ export const MORE_LINKS = [
   { label: "Blog", href: "/blog" },
   { label: "Contact Us", href: "/contact" },
 ];
+
+/**
+ * What a worker sees in the phone menu (opened from their avatar in the
+ * header). Kept to the things a worker actually needs: their profile and
+ * its edit screen, account settings, document verification, help, and
+ * password. Overview / Earnings live in the bottom tab bar; Jobs and the
+ * profile records are reached from the Overview and Profile screens.
+ */
+export const WORKER_MOBILE_MENU = [
+  { label: "Profile", href: "/worker/dashboard#profile", icon: FiUser },
+  { label: "Settings", href: "/account/settings", icon: FiSettings },
+  { label: "Verify documents", href: "/worker/verification", icon: FiShield },
+  { label: "Help", href: "/complaints", icon: FiHelpCircle },
+  { label: "Change password", href: "/account/change-password", icon: FiLock },
+];
+
+/** "Deendyal Kumar" -> "DK". */
+export function getInitials(name) {
+  if (!name) return "?";
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join("");
+}

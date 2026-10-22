@@ -25,7 +25,7 @@ function initials(name) {
  *
  * sections: [{ id, label, icon, description, render }]
  */
-function AdminPanelLayout({ sections, footerNote }) {
+function AdminPanelLayout({ sections, footerNote, mobileTabs = true }) {
   const { user } = useAuth();
   const { hash } = useLocation();
   const navigate = useNavigate();
@@ -70,7 +70,8 @@ function AdminPanelLayout({ sections, footerNote }) {
 
   return (
     <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-5 lg:px-6">
-      {/* mobile / tablet: locked pill bar */}
+      {/* mobile / tablet: locked pill bar (workers use the bottom tab bar instead) */}
+      {mobileTabs && (
       <nav
         aria-label="Dashboard sections"
         className="sticky z-30 -mx-3 border-b border-slate-200 bg-white/95 px-3 backdrop-blur sm:-mx-5 sm:px-5 lg:hidden"
@@ -82,6 +83,7 @@ function AdminPanelLayout({ sections, footerNote }) {
           ))}
         </div>
       </nav>
+      )}
 
       <div className="grid gap-6 py-4 sm:py-5 lg:grid-cols-[232px_minmax(0,1fr)] lg:py-6">
         {/* desktop: locked sidebar */}

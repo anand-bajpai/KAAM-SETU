@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LanguageContext } from "./LanguageContext.js";
+import useIsMobile from "../../hooks/useIsMobile.js";
 import { DEFAULT_LANG, LANGS, localeFor, translate } from "./i18n.js";
 
 /** The chosen language is remembered on this device. */
@@ -27,12 +28,17 @@ export function LanguageProvider({ children }) {
     }
   }, []);
 
-  useEffect(() => {
-    document.documentElement.lang = lang;
-  }, [lang]);
+  // Only the mobile customer app is translated. On the desktop site everything
+  // stays English, including the shared review form and the page language.
+  const isMobile = useIsMobile();
+  const active = isMobile ? lang : DEFAULT_LANG;
 
-  const t = useCallback((key, vars) => translate(lang, key, vars), [lang]);
-  const value = useMemo(() => ({ lang, setLang, t, locale: localeFor(lang) }), [lang, setLang, t]);
+  useEffect(() => {
+    document.documentElement.lang = active;
+  }, [active]);
+
+  const t = useCallback((key, vars) => translate(active, key, vars), [active]);
+  const value = useMemo(() => ({ lang: active, setLang, t, locale: localeFor(active) }), [active, setLang, t]);
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }

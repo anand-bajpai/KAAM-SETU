@@ -11,6 +11,8 @@ import logger from "../utils/logger.js";
 import * as cacheService from "../services/cacheService.js";
 import { TTL, CacheKeys } from "../constants/cacheKeys.js";
 import { resolveCategories } from "../services/categoryResolver.service.js";
+import WorkerDocument, { WORKER_DOCUMENT_TYPES } from "../models/WorkerDocument.js";
+import cloudinary, { isCloudinaryConfigured } from "../config/cloudinary.js";
 
 /**
  * PHASE 13A — GET /api/v1/workers/public is the only worker-discovery
@@ -624,5 +626,162 @@ export async function updateMyProfile(req, res, next) {
     res.status(200).json({ success: true, message: "Profile updated", worker });
   } catch (error) {
     next(error);
+  }
+}
+
+// ============================================================
+// WORKER VERIFICATION DOCUMENTS
+// ============================================================
+//
+// GET  /api/v1/workers/me/documents   — which document types are uploaded
+// POST /api/v1/workers/me/documents   — multipart: docType + document (file)
+//
+// Files go to Cloudinary as private assets; responses never include the
+// Cloudinary public_id or any file URL.
+// ============================================================
+
+function toPublicDocument(doc) {
+  return {
+    docType: doc.docType,
+    mimeType: doc.mimeType || "",
+    uploadedAt: doc.uploadedAt,
+  };
+}
+
+export async function listMyDocuments(req, res, next) {
+  try {
+    const docs = await WorkerDocument.find({ worker: req.user._id })
+      .select("docType mimeType uploadedAt")
+      .lean();
+
+    return res.status(200).json({ success: true, documents: docs.map(toPublicDocument) });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function uploadMyDocument(req, res, next) {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ success: false, message: "Authentication required" });
+    }
+
+    const docType = String(req.body?.docType || "");
+    if (!WORKER_DOCUMENT_TYPES.includes(docType)) {
+      return res.status(400).json({ success: false, message: "Unknown document type" });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: "No document file provided" });
+    }
+
+    if (!isCloudinaryConfigured()) {
+      return res.status(503).json({
+        success: false,
+        message: "Document upload is not available — Cloudinary is not configured in this environment.",
+      });
+    }
+
+    const worker = await User.findOne({ _id: req.user._id, role: "worker" }).select("_id").lean();
+    if (!worker) {
+      return res.status(404).json({ success: false, message: "Worker not found" });
+    }
+
+    const uploadResult = await new Promise((resolve, reject) => {
+      const stream = cloudinary.uploader.upload_stream(
+        {
+          folder: `kaamsetu/worker-documents/${worker._id}`,
+          public_id: docType,
+          overwrite: true,
+          type: "private", // not reachable by a plain URL
+          resource_type: "auto", // images and PDFs
+        },
+        (error, result) => {
+          if (error) return reject(error);
+          return resolve(result);
+        }
+      );
+      stream.end(req.file.buffer);
+    });
+
+    const doc = await WorkerDocument.findOneAndUpdate(
+      { worker: worker._id, docType },
+      {
+        $set: {
+          publicId: uploadResult.public_id,
+          resourceType: uploadResult.resource_type,
+          format: uploadResult.format || "",
+          mimeType: req.file.mimetype,
+          uploadedAt: new Date(),
+        },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true }
+    );
+
+    logAuditAction(req, {
+      action: AUDIT_ACTIONS.USER_UPDATED,
+      resourceType: AUDIT_RESOURCE_TYPES.USER,
+      resourceId: worker._id,
+      description: `Worker uploaded verification document (${docType})`,
+      actor: req.user,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Document uploaded",
+      document: toPublicDocument(doc),
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+// ============================================================
+// ADMIN: VIEW A WORKER'S VERIFICATION DOCUMENTS
+// ============================================================
+//
+// GET /api/v1/workers/:id/documents
+//
+// Admins see documents only for workers in their managed cities (same rule
+// as GET /workers/:id). Each document comes with a short-lived signed URL,
+// because the files are private in Cloudinary.
+// ============================================================
+
+const DOCUMENT_LINK_TTL_SECONDS = 5 * 60;
+
+export async function listWorkerDocuments(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: "Invalid worker id" });
+    }
+
+    const worker = await User.findOne({ _id: id, role: "worker" }).select("workerProfile.city").lean();
+    if (!worker) {
+      return res.status(404).json({ success: false, message: "Worker not found" });
+    }
+
+    if (!canManageCity(req.user, worker.workerProfile?.city)) {
+      return res.status(403).json({ success: false, message: "This worker is outside your managed cities" });
+    }
+
+    const docs = await WorkerDocument.find({ worker: worker._id }).sort({ docType: 1 }).lean();
+    const expiresAt = Math.floor(Date.now() / 1000) + DOCUMENT_LINK_TTL_SECONDS;
+
+    const documents = docs.map((doc) => {
+      let downloadUrl = null;
+      if (isCloudinaryConfigured() && doc.format) {
+        downloadUrl = cloudinary.utils.private_download_url(doc.publicId, doc.format, {
+          resource_type: doc.resourceType,
+          type: "private",
+          expires_at: expiresAt,
+        });
+      }
+      return { ...toPublicDocument(doc), downloadUrl };
+    });
+
+    return res.status(200).json({ success: true, documents });
+  } catch (error) {
+    return next(error);
   }
 }

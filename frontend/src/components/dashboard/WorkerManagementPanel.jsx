@@ -49,6 +49,72 @@ const TONE_CLASSES = {
   blue: "bg-blue-600 hover:bg-blue-700",
 };
 
+const DOCUMENT_LABELS = {
+  aadhaar: "Aadhaar card",
+  pan: "PAN card",
+  certificate: "Skill certificate",
+};
+
+/**
+ * Verification documents for one worker. Loaded only when an admin opens
+ * it. Each file opens through a short-lived signed link from the server.
+ */
+function WorkerDocumentsList({ workerId }) {
+  const [state, setState] = useState({ loading: true, error: "", documents: [] });
+
+  useEffect(() => {
+    let active = true;
+    apiClient
+      .get(`/workers/${workerId}/documents`)
+      .then(({ data }) => active && setState({ loading: false, error: "", documents: data.documents || [] }))
+      .catch((err) => {
+        if (active) {
+          setState({
+            loading: false,
+            error: err?.response?.data?.message || "Could not load documents.",
+            documents: [],
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [workerId]);
+
+  if (state.loading) return <p className="mt-3 text-xs text-slate-500">Loading documents…</p>;
+  if (state.error) return <p className="mt-3 text-xs text-red-600">{state.error}</p>;
+
+  const byType = Object.fromEntries(state.documents.map((d) => [d.docType, d]));
+  return (
+    <ul className="mt-3 space-y-1.5 rounded-lg bg-slate-50 p-3">
+      {Object.entries(DOCUMENT_LABELS).map(([docType, label]) => {
+        const doc = byType[docType];
+        return (
+          <li key={docType} className="flex items-center justify-between gap-3 text-sm">
+            <span className="text-slate-700">{label}</span>
+            {doc ? (
+              doc.downloadUrl ? (
+                <a
+                  href={doc.downloadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-medium text-orange-600 hover:underline"
+                >
+                  View · uploaded {new Date(doc.uploadedAt).toLocaleDateString("en-IN")}
+                </a>
+              ) : (
+                <span className="text-xs text-slate-500">Uploaded (link unavailable)</span>
+              )
+            ) : (
+              <span className="text-xs text-slate-400">Not uploaded</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function WorkerManagementPanel() {
   const { user } = useAuth();
   const { socket } = useSocket();
@@ -66,6 +132,7 @@ function WorkerManagementPanel() {
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [actioningId, setActioningId] = useState(null);
+  const [openDocsId, setOpenDocsId] = useState(null);
 
   const params = useMemo(() => {
     const p = {};
@@ -198,6 +265,15 @@ function WorkerManagementPanel() {
                     {status.replace("_", " ")}
                   </span>
 
+                  <button
+                    type="button"
+                    onClick={() => setOpenDocsId((id) => (id === worker._id ? null : worker._id))}
+                    aria-expanded={openDocsId === worker._id}
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+                  >
+                    {openDocsId === worker._id ? "Hide documents" : "Documents"}
+                  </button>
+
                   {canVerifyWorkers &&
                     actions.map((action) => (
                       <button
@@ -220,6 +296,7 @@ function WorkerManagementPanel() {
                   )}
                 </div>
               </div>
+              {openDocsId === worker._id && <WorkerDocumentsList workerId={worker._id} />}
             </li>
           );
         })}

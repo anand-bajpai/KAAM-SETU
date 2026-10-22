@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { FiMenu, FiX, FiGlobe, FiChevronDown } from "react-icons/fi";
+import { FiMenu, FiX, FiGlobe, FiChevronDown, FiMapPin } from "react-icons/fi";
 import Container from "../common/Container";
 import Button from "../common/Button";
 import { LANGUAGES } from "../../constants";
@@ -10,7 +10,8 @@ import { useAuth, ROLE_DASHBOARD_PATH } from "../../context/AuthContext";
 import NotificationBell from "../notifications/NotificationBell";
 import ProfileMenu from "./ProfileMenu";
 import { isPanelPath } from "../../utils/panelRoutes";
-import { getNavLinks, isAuthPagePath, MORE_LINKS } from "./navConfig";
+import { getNavLinks, isAuthPagePath, MORE_LINKS, getInitials } from "./navConfig";
+import WorkerMobileMenu from "./WorkerMobileMenu";
 
 function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -24,6 +25,10 @@ function Navbar() {
   const isAuthPage = !isAuthenticated && isAuthPagePath(pathname);
   // Links depend on who is logged in (customer / worker / admin) — see navConfig.
   const navLinks = isAuthPage ? [] : getNavLinks({ role: user?.role, isAuthenticated });
+  // Workers on a phone: city under the logo, bell + avatar in the header
+  // (no hamburger). Their menu is WorkerMobileMenu.
+  const isWorker = isAuthenticated && user?.role === "worker" && !isPanel && !isAuthPage;
+  const workerPhoto = user?.profileImage || user?.workerProfile?.profileImage;
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 12);
@@ -76,6 +81,12 @@ function Navbar() {
                   <span className="h-px w-3 bg-navy-300" aria-hidden="true" />
                 </span>
               </span>
+              {isWorker && (
+                <span className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-navy-600 sm:hidden">
+                  <FiMapPin className="shrink-0" aria-hidden="true" />
+                  <span className="truncate">{user?.workerProfile?.city || "Location not set"}</span>
+                </span>
+              )}
             </>
           );
           const logoClass = "flex shrink-0 items-center gap-2 font-display font-extrabold text-navy-800";
@@ -193,6 +204,26 @@ function Navbar() {
         {/* Mobile Toggle (panel mode keeps the bell one tap away) */}
         <div className="flex items-center gap-1 lg:hidden">
           {isPanel && <NotificationBell />}
+          {isWorker && (
+            <>
+              <NotificationBell />
+              <button
+                type="button"
+                onClick={() => setIsMenuOpen((prev) => !prev)}
+                aria-label={isMenuOpen ? "Close account menu" : "Open account menu"}
+                aria-expanded={isMenuOpen}
+                className="ml-1 flex h-10 w-10 items-center justify-center rounded-full p-0.5"
+              >
+                <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-orange-500 text-sm font-semibold text-white">
+                  {workerPhoto ? (
+                    <img src={workerPhoto} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    getInitials(user?.name)
+                  )}
+                </span>
+              </button>
+            </>
+          )}
           {isAuthPage && (
             <>
               <Link to="/login" className="rounded-lg border border-orange-500 px-3 py-1.5 text-sm font-medium text-orange-500">
@@ -203,7 +234,7 @@ function Navbar() {
               </Link>
             </>
           )}
-          {!isAuthPage && <button
+          {!isAuthPage && !isWorker && <button
             type="button"
             className="flex h-10 w-10 items-center justify-center rounded-full text-navy-800"
             onClick={() => setIsMenuOpen((prev) => !prev)}
@@ -217,7 +248,16 @@ function Navbar() {
 
       {/* Mobile Menu */}
       <AnimatePresence>
-        {isMenuOpen && (
+        {isMenuOpen && (isWorker ? (
+          <WorkerMobileMenu
+            user={user}
+            onNavigate={() => setIsMenuOpen(false)}
+            onLogout={() => {
+              setIsMenuOpen(false);
+              logout();
+            }}
+          />
+        ) : (
           <motion.nav
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
@@ -345,7 +385,7 @@ function Navbar() {
               )}
             </Container>
           </motion.nav>
-        )}
+        ))}
       </AnimatePresence>
     </header>
   );
