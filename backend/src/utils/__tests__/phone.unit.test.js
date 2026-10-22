@@ -58,3 +58,12 @@ test("looksLikeEmail: a phone number is not mistaken for an email", () => {
   assert.equal(looksLikeEmail("+919876543210"), false);
   assert.equal(looksLikeEmail("9876543210"), false);
 });
+
+test("isValidPhone: a bare 9-digit number with no country code is rejected (audit fix)", () => {
+  assert.equal(isValidPhone(normalizePhone("969324437")), false);
+  assert.equal(isValidPhone("969324437"), false);
+});
+
+test("isValidPhone: a 10-digit Indian mobile is accepted once normalized", () => {
+  assert.equal(isValidPhone(normalizePhone("9876543210")), true);
+});

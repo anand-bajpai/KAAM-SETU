@@ -10,6 +10,11 @@ import { parseBookingPrice } from "../utils/bookingPrice.js";
 import { resolveCategory } from "../services/categoryResolver.service.js";
 import { PUBLIC_PROJECTION } from "../services/workerSearch.service.js";
 
+/** Statuses that still count as an open request for duplicate detection. */
+const OPEN_BOOKING_STATUSES = ["pending", "accepted", "in_progress"];
+/** How far back an identical request is treated as a retry of the same booking. */
+const DUPLICATE_BOOKING_WINDOW_MS = 10 * 60 * 1000;
+
 /**
  * Splits a Date into the separate scheduledDate / scheduledTime strings
  * the real-time payload spec calls for (Booking itself only stores the
@@ -166,18 +171,52 @@ export async function listEligibleWorkers(req, res, next) {
  * `undefined` if neither was provided (scheduling is optional),
  * or `null` if what was provided doesn't parse / is in the past.
  */
-function resolveScheduledFor({ scheduledFor, scheduledDate, scheduledTime }) {
+/**
+ * KaamSetu serves Indian cities and the mobile app sends the customer's
+ * wall-clock date and time with no offset. Those naive values must be read
+ * as India Standard Time, not as the server's local zone (Render runs in UTC
+ * by default, which would shift a 10:00 IST booking to 15:30 IST).
+ */
+export const BUSINESS_UTC_OFFSET = "+05:30";
+const NAIVE_DATE_TIME = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(:\d{2}(?:\.\d+)?)?)?$/;
+
+/** Parses a booking date/time; naive strings are interpreted in BUSINESS_UTC_OFFSET. */
+export function parseBusinessDateTime(value) {
+  if (typeof value !== "string") return new Date(value);
+  const trimmed = value.trim();
+  const match = NAIVE_DATE_TIME.exec(trimmed);
+  if (!match) return new Date(trimmed); // already carries Z or +hh:mm, or is not a date
+  const [, date, hourMinute = "00:00", seconds = ":00"] = match;
+  return new Date(`${date}T${hourMinute}${seconds}${BUSINESS_UTC_OFFSET}`);
+}
+
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Returns the booking Date, undefined when no schedule was given, or null when
+ * the schedule is not valid. A date-only request is valid for the rest of that
+ * day (in business time), so "today, no time chosen" is accepted before midnight.
+ */
+export function resolveScheduledFor({ scheduledFor, scheduledDate, scheduledTime }) {
   let value = scheduledFor;
+  let dateOnly = false;
 
   if (!value && scheduledDate) {
-    value = scheduledTime ? `${scheduledDate}T${scheduledTime}` : scheduledDate;
+    if (scheduledTime) {
+      value = `${scheduledDate}T${scheduledTime}`;
+    } else {
+      value = scheduledDate;
+      dateOnly = true;
+    }
   }
 
   if (!value) return undefined;
 
-  const parsed = new Date(value);
+  const parsed = parseBusinessDateTime(value);
   if (Number.isNaN(parsed.getTime())) return null;
-  if (parsed.getTime() < Date.now()) return null;
+
+  const latestValidMs = dateOnly ? parsed.getTime() + ONE_DAY_MS - 1 : parsed.getTime();
+  if (latestValidMs < Date.now()) return null;
 
   return parsed;
 }
@@ -225,6 +264,25 @@ export async function createBooking(req, res, next) {
         success: false,
         message: "scheduledDate/scheduledTime must be a valid date/time in the future",
       });
+    }
+
+    // Duplicate guard. A retry after a timeout or dropped connection re-sends the
+    // same request. If this customer already has an open request for the same
+    // category, city, address and slot, return that booking instead of creating
+    // a second one (the response is still a success, so the retry shows as sent).
+    const existingOpen = await Booking.findOne({
+      user: req.user._id,
+      category,
+      city,
+      address,
+      scheduledFor,
+      status: { $in: OPEN_BOOKING_STATUSES },
+      createdAt: { $gte: new Date(Date.now() - DUPLICATE_BOOKING_WINDOW_MS) },
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+    if (existingOpen) {
+      return res.status(200).json({ success: true, duplicate: true, booking: existingOpen });
     }
 
     let worker;

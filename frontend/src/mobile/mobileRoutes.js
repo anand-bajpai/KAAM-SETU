@@ -7,7 +7,12 @@ import { ROLE_DASHBOARD_PATH } from "../context/AuthContext";
 const MOBILE_FLOW_EXACT = ["/", "/welcome", "/login", "/register"];
 
 export function isMobileFlowPath(pathname = "") {
-  return MOBILE_FLOW_EXACT.includes(pathname) || pathname === "/app" || pathname.startsWith("/app/");
+  return (
+    MOBILE_FLOW_EXACT.includes(pathname) ||
+    pathname === "/app" ||
+    pathname.startsWith("/app/") ||
+    pathname.startsWith("/bookings/")
+  );
 }
 
 /** Where a logged-in customer lands on the mobile app. */

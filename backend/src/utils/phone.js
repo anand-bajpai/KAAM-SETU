@@ -77,7 +77,10 @@ export function normalizePhone(raw) {
  */
 export function isValidPhone(normalized) {
   if (normalized === "") return true;
-  return /^\+?\d{8,15}$/.test(normalized);
+  // Must carry a country code (normalizePhone adds +91 to a 10-digit Indian
+  // mobile). A bare 8-9 digit number has no code and could never be used to
+  // log in, so it is rejected here rather than stored.
+  return /^\+\d{8,15}$/.test(normalized);
 }
 
 /**

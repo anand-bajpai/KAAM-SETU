@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { homeForRole } from "./mobileRoutes";
+import { useI18n } from "./i18n/useI18n";
 
 /**
  * Step 1: full-screen logo. After a short pause it moves on:
@@ -11,6 +12,7 @@ import { homeForRole } from "./mobileRoutes";
 function Splash() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
+  const { t } = useI18n();
 
   useEffect(() => {
     if (loading) return undefined;
@@ -27,10 +29,8 @@ function Splash() {
         <span>Kaam</span>
         <span className="text-orange-400">Setu</span>
       </h1>
-      <p className="mt-3 max-w-[18rem] text-sm text-navy-200">
-        हर काम के लिए, सही इंसान से जुड़ें
-      </p>
-      <div className="mt-10 flex gap-1.5" aria-label="Loading">
+      <p className="mt-3 max-w-[18rem] text-sm text-navy-200">{t("splash.tagline")}</p>
+      <div className="mt-10 flex gap-1.5" aria-label={t("common.loading")}>
         <span className="h-2 w-2 animate-bounce rounded-full bg-orange-400 [animation-delay:-0.3s]" />
         <span className="h-2 w-2 animate-bounce rounded-full bg-orange-400 [animation-delay:-0.15s]" />
         <span className="h-2 w-2 animate-bounce rounded-full bg-orange-400" />

@@ -8,7 +8,9 @@ import { SocketProvider } from "./context/SocketContext";
 import { LocationProvider } from "./context/LocationContext";
 import useIsMobile from "./hooks/useIsMobile";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
+import BookingDetailRoute from "./mobile/BookingDetailRoute";
 import GuestOnly from "./components/auth/GuestOnly";
+import { LanguageProvider } from "./mobile/i18n/LanguageProvider.jsx";
 
 // Route-level code splitting: each page is its own chunk, loaded on first visit.
 // (Home stays eager so the landing page paints without an extra round trip.)
@@ -35,7 +37,6 @@ const ComplaintDetails = lazy(() => import("./pages/Dashboard/ComplaintDetails")
 const AdminComplaints = lazy(() => import("./pages/Dashboard/AdminComplaints"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Notifications = lazy(() => import("./pages/Notifications/Notifications"));
-const BookingDetails = lazy(() => import("./pages/Bookings/BookingDetails"));
 const WorkerPublicProfile = lazy(() => import("./pages/Workers/WorkerPublicProfile"));
 const LegalPage = lazy(() => import("./pages/Legal/LegalPage"));
 
@@ -46,6 +47,8 @@ const MobileLogin = lazy(() => import("./mobile/MobileLogin"));
 const MobileRegister = lazy(() => import("./mobile/MobileRegister"));
 const MobileHome = lazy(() => import("./mobile/MobileHome"));
 const MobileBook = lazy(() => import("./mobile/MobileBook"));
+const MobileServices = lazy(() => import("./mobile/MobileServices"));
+const MobileServiceDetail = lazy(() => import("./mobile/MobileServiceDetail"));
 const MobileBookings = lazy(() => import("./mobile/MobileBookings"));
 const MobileWallet = lazy(() => import("./mobile/MobileWallet"));
 const MobileProfile = lazy(() => import("./mobile/MobileProfile"));
@@ -59,6 +62,7 @@ function App() {
   const mobileOr = (mobileEl, desktopEl) => (isMobile ? mobileEl : desktopEl);
 
   return (
+    <LanguageProvider>
     <HelmetProvider>
       <BrowserRouter>
         <AuthProvider>
@@ -76,6 +80,8 @@ function App() {
               {/* Mobile customer app (phone only). */}
               <Route path="/welcome" element={mobileOnly(<Welcome />, "/login")} />
               <Route path="/app" element={mobileOnly(<MobileHome />)} />
+              <Route path="/app/services" element={mobileOnly(<MobileServices />)} />
+              <Route path="/app/services/:categorySlug" element={mobileOnly(<MobileServiceDetail />)} />
               <Route path="/app/book" element={mobileOnly(<MobileBook />)} />
               <Route path="/app/bookings" element={mobileOnly(<MobileBookings />)} />
               <Route path="/app/wallet" element={mobileOnly(<MobileWallet />)} />
@@ -241,7 +247,7 @@ function App() {
                 path="/bookings/:bookingId"
                 element={
                   <ProtectedRoute roles={["user", "worker"]}>
-                    <BookingDetails />
+                    <BookingDetailRoute />
                   </ProtectedRoute>
                 }
               />
@@ -255,6 +261,7 @@ function App() {
         </AuthProvider>
       </BrowserRouter>
     </HelmetProvider>
+    </LanguageProvider>
   );
 }
 

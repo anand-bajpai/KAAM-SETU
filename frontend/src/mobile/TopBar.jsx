@@ -1,11 +1,19 @@
 import { useNavigate } from "react-router-dom";
 import { FiArrowLeft } from "react-icons/fi";
+import LanguageToggle from "./i18n/LanguageToggle";
+import { useI18n } from "./i18n/useI18n";
 
-/** Simple page header for inner mobile screens: back button + title. */
-function TopBar({ title, right = null, fallback = "/app" }) {
+/**
+ * Simple page header for inner mobile screens: back button, title, and the
+ * language switch on the right. `onBack` overrides the default back behaviour
+ * (used by multi-step flows).
+ */
+function TopBar({ title, right = <LanguageToggle />, fallback = "/app", onBack }) {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const goBack = () => {
-    if (window.history.state && window.history.state.idx > 0) navigate(-1);
+    if (onBack) onBack();
+    else if (window.history.state && window.history.state.idx > 0) navigate(-1);
     else navigate(fallback, { replace: true });
   };
 
@@ -14,7 +22,7 @@ function TopBar({ title, right = null, fallback = "/app" }) {
       <button
         type="button"
         onClick={goBack}
-        aria-label="Back"
+        aria-label={t("common.back")}
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-navy-800"
       >
         <FiArrowLeft className="h-5 w-5" />

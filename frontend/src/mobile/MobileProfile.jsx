@@ -3,6 +3,7 @@ import { FiClipboard, FiEdit2, FiLock, FiHelpCircle, FiFileText, FiShield, FiBri
 import MobileShell from "./MobileShell";
 import TopBar from "./TopBar";
 import { useAuth } from "../context/AuthContext";
+import { useI18n } from "./i18n/useI18n";
 
 function MenuItem({ to, icon: Icon, label, onClick }) {
   const body = (
@@ -28,6 +29,7 @@ function MenuItem({ to, icon: Icon, label, onClick }) {
 
 function MobileProfile() {
   const { user, isAuthenticated, logout } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -37,7 +39,7 @@ function MobileProfile() {
 
   return (
     <MobileShell nav>
-      <TopBar title="Profile" fallback="/app" />
+      <TopBar title={t("nav.profile")} fallback="/app" />
 
       <div className="flex-1 space-y-5 px-4 py-4">
         <section className="flex items-center gap-4 rounded-3xl bg-navy-800 p-5 text-white shadow-card">
@@ -45,9 +47,9 @@ function MobileProfile() {
             {isAuthenticated ? user.name?.trim()?.[0]?.toUpperCase() : <FiLock className="h-6 w-6" />}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate font-display text-lg font-bold">{isAuthenticated ? user.name : "Guest"}</p>
+            <p className="truncate font-display text-lg font-bold">{isAuthenticated ? user.name : t("common.guest")}</p>
             <p className="truncate text-sm text-navy-200">
-              {isAuthenticated ? user.phone || user.email : "Login karke booking history aur profile dekhein"}
+              {isAuthenticated ? user.phone || user.email : t("profile.guestSub")}
             </p>
           </div>
         </section>
@@ -55,22 +57,22 @@ function MobileProfile() {
         {!isAuthenticated && (
           <div className="grid grid-cols-2 gap-3">
             <Link to="/login" className="rounded-2xl bg-orange-500 py-3 text-center font-display font-semibold text-white shadow-glow">
-              Login
+              {t("common.login")}
             </Link>
             <Link to="/register" className="rounded-2xl border border-navy-200 py-3 text-center font-display font-semibold text-navy-800">
-              Sign up
+              {t("common.signup")}
             </Link>
           </div>
         )}
 
         <ul className="divide-y divide-slate-200 overflow-hidden rounded-2xl bg-white shadow-soft">
-          {isAuthenticated && <MenuItem to="/app/bookings" icon={FiClipboard} label="My bookings" />}
-          {isAuthenticated && <MenuItem to="/account/profile" icon={FiEdit2} label="Profile edit karein" />}
-          {isAuthenticated && <MenuItem to="/account/change-password" icon={FiLock} label="Password badlein" />}
-          <MenuItem to="/contact" icon={FiHelpCircle} label="Help & support" />
-          <MenuItem to="/terms" icon={FiFileText} label="Terms of service" />
-          <MenuItem to="/privacy" icon={FiShield} label="Privacy policy" />
-          <MenuItem to="/register-worker" icon={FiBriefcase} label="Partner ban'ein" />
+          {isAuthenticated && <MenuItem to="/app/bookings" icon={FiClipboard} label={t("profile.bookings")} />}
+          {isAuthenticated && <MenuItem to="/account/profile" icon={FiEdit2} label={t("profile.editProfile")} />}
+          {isAuthenticated && <MenuItem to="/account/change-password" icon={FiLock} label={t("profile.changePassword")} />}
+          <MenuItem to="/contact" icon={FiHelpCircle} label={t("profile.help")} />
+          <MenuItem to="/terms" icon={FiFileText} label={t("profile.terms")} />
+          <MenuItem to="/privacy" icon={FiShield} label={t("profile.privacy")} />
+          <MenuItem to="/register-worker" icon={FiBriefcase} label={t("profile.partner")} />
         </ul>
 
         {isAuthenticated && (
@@ -79,7 +81,7 @@ function MobileProfile() {
             onClick={handleLogout}
             className="flex w-full items-center justify-center gap-2 rounded-2xl border border-red-200 bg-white py-3.5 font-semibold text-red-600"
           >
-            <FiLogOut className="h-4 w-4" aria-hidden="true" /> Log out
+            <FiLogOut className="h-4 w-4" aria-hidden="true" /> {t("profile.logout")}
           </button>
         )}
       </div>

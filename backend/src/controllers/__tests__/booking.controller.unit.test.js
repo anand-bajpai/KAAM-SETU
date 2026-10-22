@@ -134,6 +134,14 @@ function fakeBooking(overrides = {}) {
   };
 }
 
+/**
+ * createBooking looks for an identical open request before matching a worker.
+ * By default there is none; a duplicate test passes `existing` to simulate a retry.
+ */
+function mockNoOpenBooking(t, existing = null) {
+  t.mock.method(Booking, "findOne", () => ({ sort: () => ({ lean: async () => existing }) }));
+}
+
 /** createBooking canonicalizes category via the active Category list. */
 function mockCategories(t, list = [{ slug: "electrician", name: "Electrician" }, { slug: "ac-repair", name: "AC Repair" }]) {
   t.mock.method(Category, "find", () => ({ select: () => ({ lean: async () => list }) }));
@@ -205,6 +213,7 @@ test("createBooking: a scheduledDate in the past is rejected with 400", async (t
 });
 
 test("createBooking: invalid workerId (bad ObjectId shape) returns 400", async (t) => {
+  mockNoOpenBooking(t);
   mockCategories(t);
   const req = {
     user: fakeUser(),
@@ -225,6 +234,7 @@ test("createBooking: invalid workerId (bad ObjectId shape) returns 400", async (
 });
 
 test("createBooking: explicit workerId that isn't approved is rejected (server re-validates, never trusts the client)", async (t) => {
+  mockNoOpenBooking(t);
   mockCategories(t);
   t.mock.method(User, "findOne", async () => fakeWorker({ workerProfile: { verificationStatus: "under_review" } }));
   const req = {
@@ -246,6 +256,7 @@ test("createBooking: explicit workerId that isn't approved is rejected (server r
 });
 
 test("createBooking: explicit workerId city mismatch is rejected", async (t) => {
+  mockNoOpenBooking(t);
   mockCategories(t);
   t.mock.method(User, "findOne", async () => fakeWorker({ workerProfile: { city: "Pune" } }));
   const req = {
@@ -267,6 +278,7 @@ test("createBooking: explicit workerId city mismatch is rejected", async (t) => 
 });
 
 test("createBooking: success with an explicit, eligible workerId — user comes from the session, never the body", async (t) => {
+  mockNoOpenBooking(t);
   mockCategories(t);
   silenceNotifications(t);
   t.mock.method(User, "findOne", async () => fakeWorker());
@@ -294,6 +306,7 @@ test("createBooking: success with an explicit, eligible workerId — user comes 
 });
 
 test("createBooking: auto-match picks the best eligible worker when workerId is omitted", async (t) => {
+  mockNoOpenBooking(t);
   mockCategories(t);
   silenceNotifications(t);
   const best = fakeWorker({ _id: "bestWorker" });
@@ -319,6 +332,7 @@ test("createBooking: auto-match picks the best eligible worker when workerId is 
 });
 
 test("createBooking: auto-match with no eligible workers returns 404", async (t) => {
+  mockNoOpenBooking(t);
   mockCategories(t);
   t.mock.method(User, "find", () => queryResolving([]));
 
@@ -359,6 +373,7 @@ test("createBooking: an unknown category is rejected with 400 and no booking is 
 });
 
 test("createBooking: free-text category is canonicalized to the slug before it is stored", async (t) => {
+  mockNoOpenBooking(t);
   silenceNotifications(t);
   mockCategories(t);
   t.mock.method(User, "findOne", async () => fakeWorker({ workerProfile: { categories: ["ac-repair"] } }));
@@ -828,4 +843,59 @@ test("getBookingById: an invalid (malformed) booking id returns 400, never hits 
 
   assert.equal(res.statusCode, 400);
   assert.equal(findMock.mock.callCount(), 0);
+});
+
+
+// ============================================================
+// Duplicate guard and business-time scheduling (audit fixes)
+// ============================================================
+
+test("createBooking: an identical open request is returned as a duplicate (200) and nothing new is created", async (t) => {
+  const existing = { _id: "booking-existing", status: "pending", category: "electrician" };
+  mockCategories(t);
+  silenceNotifications(t);
+  mockNoOpenBooking(t, existing);
+  const createMock = t.mock.method(Booking, "create", async () => {
+    throw new Error("must not create a second booking");
+  });
+  const req = {
+    user: { _id: "user1", role: "user" },
+    body: {
+      category: "electrician",
+      description: "Fan repair",
+      address: "123 Main St",
+      city: "Noida",
+      scheduledDate: "2099-01-01",
+      scheduledTime: "10:00",
+    },
+  };
+  const res = mockRes();
+  await createBooking(req, res, mockNext());
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.duplicate, true);
+  assert.equal(res.body.booking._id, "booking-existing");
+  assert.equal(createMock.mock.callCount(), 0);
+});
+
+test("createBooking: the duplicate lookup is scoped to this customer, slot and address", async (t) => {
+  mockCategories(t);
+  silenceNotifications(t);
+  let query;
+  t.mock.method(Booking, "findOne", (q) => {
+    query = q;
+    return { sort: () => ({ lean: async () => null }) };
+  });
+  t.mock.method(Booking, "create", async () => ({ _id: "b2", scheduledFor: new Date(), createdAt: new Date() }));
+  const req = {
+    user: { _id: "user9", role: "user" },
+    body: { category: "electrician", description: "x", address: "A-1 Sector 4", city: "Noida", scheduledDate: "2099-01-01", scheduledTime: "10:00", workerId: undefined },
+  };
+  const res = mockRes();
+  await createBooking(req, res, mockNext());
+  await flushPromises();
+  assert.equal(String(query.user), "user9");
+  assert.equal(query.address, "A-1 Sector 4");
+  assert.equal(query.city, "Noida");
+  assert.deepEqual(query.status, { $in: ["pending", "accepted", "in_progress"] });
+  assert.ok(query.createdAt.$gte instanceof Date);
 });

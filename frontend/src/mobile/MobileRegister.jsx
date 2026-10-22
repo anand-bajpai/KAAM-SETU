@@ -4,6 +4,8 @@ import { FiArrowLeft } from "react-icons/fi";
 import { useAuth } from "../context/AuthContext";
 import PasswordInput from "../components/common/PasswordInput";
 import { CUSTOMER_HOME } from "./mobileRoutes";
+import { useI18n } from "./i18n/useI18n";
+import LanguageToggle from "./i18n/LanguageToggle";
 
 /**
  * Mobile "create account" for customers. The backend requires name, email,
@@ -11,6 +13,7 @@ import { CUSTOMER_HOME } from "./mobileRoutes";
  */
 function MobileRegister() {
   const { register } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from;
@@ -32,7 +35,7 @@ function MobileRegister() {
       await register(form);
       navigate(from?.pathname || CUSTOMER_HOME, { replace: true, state: from?.state });
     } catch (err) {
-      setError(err?.response?.data?.message || "Account nahi ban paya. Details check karein.");
+      setError(err?.response?.data?.message || t("register.failed"));
     } finally {
       setSubmitting(false);
     }
@@ -42,26 +45,29 @@ function MobileRegister() {
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-white px-5 pb-8 pt-[calc(1rem+env(safe-area-inset-top))]">
-      <button
-        type="button"
-        onClick={() => navigate("/welcome")}
-        aria-label="Back"
-        className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 text-navy-800"
-      >
-        <FiArrowLeft className="h-5 w-5" />
-      </button>
+      <div className="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => navigate("/welcome")}
+          aria-label={t("common.back")}
+          className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 text-navy-800"
+        >
+          <FiArrowLeft className="h-5 w-5" />
+        </button>
+        <LanguageToggle />
+      </div>
 
-      <h1 className="mt-6 font-display text-2xl font-extrabold text-navy-800">Account banayein</h1>
-      <p className="mt-1 text-sm text-slate-500">Booking aur tracking ke liye ek chhota sa profile.</p>
+      <h1 className="mt-6 font-display text-2xl font-extrabold text-navy-800">{t("register.title")}</h1>
+      <p className="mt-1 text-sm text-slate-500">{t("register.sub")}</p>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4">
         <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Poora naam</label>
+          <label className="mb-1 block text-sm font-medium text-slate-700">{t("register.name")}</label>
           <input name="name" required value={form.name} onChange={handleChange} className={field} autoComplete="name" />
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Email</label>
+          <label className="mb-1 block text-sm font-medium text-slate-700">{t("register.email")}</label>
           <input
             type="email"
             name="email"
@@ -74,7 +80,7 @@ function MobileRegister() {
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Mobile number</label>
+          <label className="mb-1 block text-sm font-medium text-slate-700">{t("common.mobileNumber")}</label>
           <div className="flex items-center gap-3 rounded-2xl border border-slate-300 px-4 py-3.5 focus-within:border-navy-600">
             <span className="font-display font-semibold text-slate-700">+91</span>
             <input
@@ -91,7 +97,7 @@ function MobileRegister() {
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Password (kam se kam 8 characters)</label>
+          <label className="mb-1 block text-sm font-medium text-slate-700">{t("register.password")}</label>
           <PasswordInput
             name="password"
             required
@@ -111,14 +117,14 @@ function MobileRegister() {
           disabled={submitting}
           className="w-full rounded-2xl bg-orange-500 py-4 font-display font-semibold text-white shadow-glow transition disabled:opacity-60"
         >
-          {submitting ? "Account ban raha hai…" : "Account banayein"}
+          {submitting ? t("register.creating") : t("register.submit")}
         </button>
       </form>
 
       <p className="mt-auto pt-8 text-center text-sm text-slate-600">
-        Pehle se account hai?{" "}
+        {t("register.haveAccount")}{" "}
         <Link to="/login" state={{ from }} className="font-semibold text-navy-800">
-          Log in karein
+          {t("register.loginLink")}
         </Link>
       </p>
     </div>
