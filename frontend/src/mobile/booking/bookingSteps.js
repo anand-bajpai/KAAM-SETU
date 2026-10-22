@@ -16,7 +16,10 @@ export const FIELD_MAX = {
   description: 2000,
   address: 300,
   city: 100,
+  name: 100,
 };
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 import { defaultT } from "../i18n/i18n.js";
 
@@ -66,6 +69,10 @@ export function validateStep(stepKey, form, today = businessNow().date, nowTime 
   }
 
   if (stepKey === "address") {
+    // Phone sign-ups add their name and email here, once, before the first booking.
+    requireText("name", "err.name", FIELD_MAX.name);
+    if (!errors.name && (form.name || "").trim().length < 2) errors.name = t("err.name");
+    if (!EMAIL_RE.test((form.email || "").trim())) errors.email = t("err.email");
     requireText("address", "err.address", FIELD_MAX.address);
     requireText("city", "err.city", FIELD_MAX.city);
   }

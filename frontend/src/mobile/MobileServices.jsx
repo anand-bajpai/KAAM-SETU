@@ -3,7 +3,6 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { FiChevronLeft, FiRefreshCw } from "react-icons/fi";
 import MobileShell from "./MobileShell";
 import SearchField from "./components/SearchField";
-import LanguageToggle from "./i18n/LanguageToggle";
 import { useI18n } from "./i18n/useI18n";
 import ServiceRow from "./components/ServiceRow";
 import { useLocalizedCategories } from "./catalog/useLocalizedCategories";
@@ -58,7 +57,6 @@ function MobileServices() {
         )}
         <div className="flex items-center justify-between gap-3">
           <h1 className="font-display text-lg font-bold text-navy-800">{title}</h1>
-          <LanguageToggle />
         </div>
         {section?.subtitle && <p className="text-xs text-slate-500">{section.subtitle}</p>}
         <div className="mt-3">

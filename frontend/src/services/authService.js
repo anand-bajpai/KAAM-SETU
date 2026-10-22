@@ -46,8 +46,36 @@ export const getMe = async () => {
 // PHASE 14F — self-service profile management
 // ============================================================
 
-export const updateProfile = async ({ name, phone }) => {
-  const { data } = await apiClient.patch("/auth/profile", { name, phone });
+export const updateProfile = async ({ name, phone, email }) => {
+  const { data } = await apiClient.patch("/auth/profile", { name, phone, email });
+  return data;
+};
+
+// ============================================================
+// OTP LOGIN — mobile customers (no password)
+// ============================================================
+
+/** Texts a 6-digit code to a mobile number. Returns { challengeId, maskedTarget, resendInSeconds }. */
+export const requestPhoneOtp = async (phone) => {
+  const { data } = await apiClient.post("/auth/otp/phone", { phone });
+  return data;
+};
+
+/** Google confirmed the Gmail address; a code is emailed to it. Same return shape as requestPhoneOtp. */
+export const requestGoogleOtp = async (credential) => {
+  const { data } = await apiClient.post("/auth/otp/google", { credential });
+  return data;
+};
+
+/** Sends a new code for the same challenge (after the cooldown). */
+export const resendLoginOtp = async (challengeId) => {
+  const { data } = await apiClient.post("/auth/otp/resend", { challengeId });
+  return data;
+};
+
+/** Checks the code. On success returns { token, user } like login does. */
+export const verifyLoginOtp = async (challengeId, code) => {
+  const { data } = await apiClient.post("/auth/otp/verify", { challengeId, code });
   return data;
 };
 

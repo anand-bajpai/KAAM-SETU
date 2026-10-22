@@ -367,9 +367,11 @@ const userSchema = new mongoose.Schema(
     // BASIC INFORMATION
     // ========================================================
 
+    // Phone-only customers (authProvider "phone") start with just a mobile
+    // number. They add name and email when they first book.
     name: {
       type: String,
-      required: [true, "Name is required"],
+      required: [function () { return this.authProvider !== "phone"; }, "Name is required"],
       trim: true,
       minlength: [2, "Name must contain at least 2 characters"],
       maxlength: [100, "Name cannot exceed 100 characters"],
@@ -381,8 +383,10 @@ const userSchema = new mongoose.Schema(
 
     email: {
       type: String,
-      required: [true, "Email is required"],
+      required: [function () { return this.authProvider !== "phone"; }, "Email is required"],
+      // sparse: phone-only accounts have no email, and missing values must not collide.
       unique: true,
+      sparse: true,
       lowercase: true,
       trim: true,
       // NOTE: no `index: true` here — the unique index is declared
@@ -420,7 +424,8 @@ const userSchema = new mongoose.Schema(
      */
     password: {
       type: String,
-      required: [true, "Password is required"],
+      // Phone-only accounts sign in with a one-time code, so they have no password.
+      required: [function () { return this.authProvider !== "phone"; }, "Password is required"],
       minlength: [8, "Password must contain at least 8 characters"],
       select: false,
     },
@@ -536,7 +541,7 @@ const userSchema = new mongoose.Schema(
 
     authProvider: {
       type: String,
-      enum: ["local", "google"],
+      enum: ["local", "google", "phone"],
       default: "local",
     },
 

@@ -251,6 +251,15 @@ export async function createBooking(req, res, next) {
       });
     }
 
+    // Customers who signed in with a phone number add their name and email at
+    // booking time. The booking is not created until both are on the account.
+    if (!req.user.name || !req.user.email) {
+      return res.status(400).json({
+        success: false,
+        message: "Add your name and email before booking.",
+      });
+    }
+
     // Canonical category (slug) — same value workers are stored under.
     const categoryResult = await resolveCategory(category);
     if (!categoryResult.ok) {

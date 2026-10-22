@@ -6,7 +6,6 @@ import { useAuth } from "../context/AuthContext";
 import * as bookingService from "../services/bookingService";
 import { hasPaymentRecord } from "./paymentHistory";
 import { useI18n } from "./i18n/useI18n";
-import LanguageToggle from "./i18n/LanguageToggle";
 
 const PAYMENT_KEY = {
   pending: "payment.pending",
@@ -50,7 +49,6 @@ function MobileWallet() {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
         <div className="flex items-center justify-between gap-3">
           <h1 className="font-display text-lg font-bold text-navy-800">{t("payments.title")}</h1>
-          <LanguageToggle />
         </div>
       </header>
 

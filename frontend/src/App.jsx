@@ -45,7 +45,8 @@ const LegalPage = lazy(() => import("./pages/Legal/LegalPage"));
 const Splash = lazy(() => import("./mobile/Splash"));
 const Welcome = lazy(() => import("./mobile/Welcome"));
 const MobileLogin = lazy(() => import("./mobile/MobileLogin"));
-const MobileRegister = lazy(() => import("./mobile/MobileRegister"));
+const LanguageScreen = lazy(() => import("./mobile/LanguageScreen"));
+const MobileOtp = lazy(() => import("./mobile/MobileOtp"));
 const MobileHome = lazy(() => import("./mobile/MobileHome"));
 const MobileBook = lazy(() => import("./mobile/MobileBook"));
 const MobileServices = lazy(() => import("./mobile/MobileServices"));
@@ -75,10 +76,13 @@ function App() {
 
               {/* Auth */}
               <Route path="/login" element={mobileOr(<MobileLogin />, <Login />)} />
-              <Route path="/register" element={mobileOr(<MobileRegister />, <Register />)} />
+              {/* On phones, "create account" is the same phone-number sign-in: an account is made on first verify. */}
+              <Route path="/register" element={mobileOr(<MobileLogin />, <Register />)} />
               <Route path="/register-worker" element={<GuestOnly><RegisterWorker /></GuestOnly>} />
 
               {/* Mobile customer app (phone only). */}
+              <Route path="/language" element={mobileOnly(<LanguageScreen />, "/login")} />
+              <Route path="/otp" element={mobileOnly(<MobileOtp />, "/login")} />
               <Route path="/welcome" element={mobileOnly(<Welcome />, "/login")} />
               <Route path="/app" element={mobileOnly(<MobileHome />)} />
               <Route path="/app/services" element={mobileOnly(<MobileServices />)} />

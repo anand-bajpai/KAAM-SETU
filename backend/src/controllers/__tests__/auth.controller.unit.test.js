@@ -128,6 +128,8 @@ function fakeUser(overrides = {}) {
     phone: "",
     profileImage: "",
     otpAttempts: 0,
+    // Password login needs a stored password; phone-only accounts have none.
+    password: "stored-hash",
     ...overrides,
     save: async function (opts) {
       saveCalls.push(opts);

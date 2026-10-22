@@ -4,7 +4,7 @@ import { ROLE_DASHBOARD_PATH } from "../context/AuthContext";
  * Paths that use the mobile app flow when the viewport is mobile-sized.
  * MainLayout uses this to hide the desktop navbar and footer for these pages.
  */
-const MOBILE_FLOW_EXACT = ["/", "/welcome", "/login", "/register"];
+const MOBILE_FLOW_EXACT = ["/", "/language", "/welcome", "/login", "/register", "/otp"];
 
 export function isMobileFlowPath(pathname = "") {
   return (

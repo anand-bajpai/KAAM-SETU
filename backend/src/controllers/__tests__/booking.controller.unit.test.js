@@ -77,6 +77,9 @@ function fakeUser(overrides = {}) {
     _id: "user1",
     role: "user",
     isActive: true,
+    // Customers must have a name and email before booking (createBooking checks both).
+    name: "Test Customer",
+    email: "customer@example.com",
     ...overrides,
   };
 }
@@ -859,7 +862,7 @@ test("createBooking: an identical open request is returned as a duplicate (200) 
     throw new Error("must not create a second booking");
   });
   const req = {
-    user: { _id: "user1", role: "user" },
+    user: { _id: "user1", role: "user", name: "Test Customer", email: "customer@example.com" },
     body: {
       category: "electrician",
       description: "Fan repair",
@@ -887,7 +890,7 @@ test("createBooking: the duplicate lookup is scoped to this customer, slot and a
   });
   t.mock.method(Booking, "create", async () => ({ _id: "b2", scheduledFor: new Date(), createdAt: new Date() }));
   const req = {
-    user: { _id: "user9", role: "user" },
+    user: { _id: "user9", role: "user", name: "Test Customer", email: "customer@example.com" },
     body: { category: "electrician", description: "x", address: "A-1 Sector 4", city: "Noida", scheduledDate: "2099-01-01", scheduledTime: "10:00", workerId: undefined },
   };
   const res = mockRes();
@@ -898,4 +901,24 @@ test("createBooking: the duplicate lookup is scoped to this customer, slot and a
   assert.equal(query.city, "Noida");
   assert.deepEqual(query.status, { $in: ["pending", "accepted", "in_progress"] });
   assert.ok(query.createdAt.$gte instanceof Date);
+});
+
+test("createBooking: a customer without a name or email is asked to add them, and no booking is created", async (t) => {
+  let created = false;
+  t.mock.method(Booking, "create", async () => {
+    created = true;
+    return {};
+  });
+  const res = mockRes();
+  await createBooking(
+    {
+      user: fakeUser({ name: undefined, email: undefined }),
+      body: { category: "electrician", description: "Fan not working", address: "A-12 Main Road", city: "Sitapur", scheduledDate: "2099-01-01", scheduledTime: "10:00" },
+    },
+    res,
+    mockNext()
+  );
+  assert.equal(res.statusCode, 400);
+  assert.match(res.body.message, /name and email/);
+  assert.equal(created, false);
 });

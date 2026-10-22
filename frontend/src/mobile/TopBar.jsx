@@ -1,14 +1,13 @@
 import { useNavigate } from "react-router-dom";
 import { FiArrowLeft } from "react-icons/fi";
-import LanguageToggle from "./i18n/LanguageToggle";
 import { useI18n } from "./i18n/useI18n";
 
 /**
- * Simple page header for inner mobile screens: back button, title, and the
- * language switch on the right. `onBack` overrides the default back behaviour
+ * Simple page header for inner mobile screens: back button and title. The
+ * language is changed in Settings, not here. `onBack` overrides the default back behaviour
  * (used by multi-step flows).
  */
-function TopBar({ title, right = <LanguageToggle />, fallback = "/app", onBack }) {
+function TopBar({ title, right = null, fallback = "/app", onBack }) {
   const navigate = useNavigate();
   const { t } = useI18n();
   const goBack = () => {

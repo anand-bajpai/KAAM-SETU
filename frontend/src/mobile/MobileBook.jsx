@@ -20,6 +20,7 @@ import { useLocalizedCategories } from "./catalog/useLocalizedCategories";
 import { useServiceCatalog } from "./catalog/useServiceCatalog";
 import { buildCategoryItems } from "./catalog/serviceCatalog";
 import * as bookingService from "../services/bookingService";
+import * as authService from "../services/authService";
 import { loadBookingDraft, saveBookingDraft, clearBookingDraft } from "../utils/bookingDraft";
 
 const sessionStore = () => (typeof window !== "undefined" ? window.sessionStorage : null);
@@ -86,6 +87,7 @@ function MobileBook() {
 function BookingFlow() {
   const routeState = useLocation().state || {};
   const { location: userLocation } = useUserLocation();
+  const { user, setUser } = useAuth();
   const categories = useLocalizedCategories();
   const { t } = useI18n();
   const catalog = useServiceCatalog();
@@ -98,6 +100,9 @@ function BookingFlow() {
     return {
       category: routeState.presetCategory || draft.category || "",
       description: draft.description ?? (serviceName ? serviceName : ""),
+      // Name and email come from the account (phone sign-ups have neither yet), then the draft.
+      name: user?.name || draft.name || "",
+      email: user?.email || draft.email || "",
       address: draft.address ?? (userLocation?.area || ""),
       city: routeState.presetCity || draft.city || userLocation?.city || "",
       scheduledDate: routeState.presetDate ?? draft.scheduledDate ?? "",
@@ -232,6 +237,14 @@ function BookingFlow() {
     setSubmitting(true);
     setSubmitError("");
     try {
+      // The server only accepts a booking once the account has a name and email, so
+      // save the details first if they are new or changed.
+      const name = form.name.trim();
+      const email = form.email.trim().toLowerCase();
+      if (name !== (user?.name || "") || email !== (user?.email || "")) {
+        const { user: saved } = await authService.updateProfile({ name, email });
+        setUser(saved);
+      }
       const { booking } = await bookingService.createBooking(buildBookingPayload(form, workerId));
       clearBookingDraft(sessionStore());
       setCreated(booking);

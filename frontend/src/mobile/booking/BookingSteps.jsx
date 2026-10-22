@@ -90,6 +90,41 @@ export function AddressStep({ form, errors, onChange }) {
   const { t } = useI18n();
   return (
     <div className="space-y-5">
+      <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4">
+        <p className="text-sm font-semibold text-navy-800">{t("book.detailsTitle")}</p>
+        <FormField id="name" label={t("book.nameLabel")} error={errors.name} hint={t("book.detailsHint")}>
+          <input
+            id="name"
+            name="name"
+            autoComplete="name"
+            autoCapitalize="words"
+            enterKeyHint="next"
+            value={form.name}
+            onChange={(e) => onChange({ name: e.target.value })}
+            aria-invalid={Boolean(errors.name)}
+            placeholder={t("book.namePlaceholder")}
+            className={inputClass(Boolean(errors.name))}
+          />
+        </FormField>
+
+        <FormField id="email" label={t("book.emailLabel")} error={errors.email}>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            enterKeyHint="next"
+            value={form.email}
+            onChange={(e) => onChange({ email: e.target.value })}
+            aria-invalid={Boolean(errors.email)}
+            placeholder={t("book.emailPlaceholder")}
+            className={inputClass(Boolean(errors.email))}
+          />
+        </FormField>
+      </div>
+
       <FormField id="address" label={t("book.addressLabel")} error={errors.address} hint={t("book.addressHint")}>
         <input
           id="address"

@@ -20,6 +20,10 @@ import {
   refresh,
   logout,
   logoutAll,
+  requestPhoneOtp,
+  requestGoogleOtp,
+  resendLoginOtp,
+  verifyLoginOtp,
 } from "../controllers/auth.controller.js";
 
 const router = Router();
@@ -31,6 +35,15 @@ router.post("/register", registerLimiter, register); // customers
 router.post("/register-worker", registerLimiter, registerWorker); // service providers
 router.post("/login", loginLimiter, login); // any role
 router.post("/google", loginLimiter, googleAuth); // Google sign-in / sign-up (customers; workers log in)
+
+// OTP login for customers on the phone app: a code by SMS to a mobile number,
+// or a code emailed to a Gmail address after Google confirms it. Requests are
+// rate-limited like the other "send me a code" endpoints; verify uses the
+// attempt-limited verify limiter, and each code allows OTP_MAX_ATTEMPTS tries.
+router.post("/otp/phone", otpRequestLimiter, requestPhoneOtp);
+router.post("/otp/google", otpRequestLimiter, requestGoogleOtp);
+router.post("/otp/resend", otpRequestLimiter, resendLoginOtp);
+router.post("/otp/verify", otpVerifyLimiter, verifyLoginOtp);
 router.post("/refresh", refreshLimiter, refresh); // cookie-based silent renewal
 router.post("/logout", logout); // idempotent; clears this device's session
 

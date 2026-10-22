@@ -1,29 +1,40 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FiPhone, FiMail, FiArrowRight } from "react-icons/fi";
-import { useAuth } from "../context/AuthContext";
-import GoogleSignInButton from "../components/auth/GoogleSignInButton";
-import { CUSTOMER_HOME, homeForRole } from "./mobileRoutes";
+import { FiPhone, FiMail, FiArrowRight, FiCheck } from "react-icons/fi";
+import * as authService from "../services/authService";
+import GoogleOption from "./GoogleOption";
+import { CUSTOMER_HOME } from "./mobileRoutes";
 import { useI18n } from "./i18n/useI18n";
-import LanguageToggle from "./i18n/LanguageToggle";
 
 /**
- * Step 2: log in, create an account, sign in with Google, or skip.
- * Skipping lets the person browse. Booking always asks them to log in.
+ * Welcome: log in with a mobile number, sign in with Google, create an
+ * account, or skip. Phone and Gmail both sign in with a one-time code, so no
+ * password is needed. The language is chosen on the screen before this one,
+ * and changed later in Settings.
  */
 function Welcome() {
-  const { googleLogin } = useAuth();
   const navigate = useNavigate();
   const { t } = useI18n();
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const handleGoogle = async (credential) => {
     setError("");
+    setBusy(true);
     try {
-      const me = await googleLogin(credential);
-      navigate(homeForRole(me.role), { replace: true });
+      const data = await authService.requestGoogleOtp(credential);
+      navigate("/otp", {
+        state: {
+          kind: "google",
+          challengeId: data.challengeId,
+          maskedTarget: data.maskedTarget,
+          resendInSeconds: data.resendInSeconds,
+        },
+      });
     } catch (err) {
       setError(err?.response?.data?.message || t("common.googleFailed"));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -38,20 +49,31 @@ function Welcome() {
               Kaam<span className="text-orange-400">Setu</span>
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <LanguageToggle />
-            <button
-              type="button"
-              onClick={() => navigate(CUSTOMER_HOME, { replace: true })}
-              className="rounded-full bg-white/15 px-4 py-1.5 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25"
-            >
-              {t("welcome.skip")}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => navigate(CUSTOMER_HOME, { replace: true })}
+            className="rounded-full bg-white/15 px-4 py-1.5 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25"
+          >
+            {t("welcome.skip")}
+          </button>
         </div>
 
-        <h1 className="mt-8 font-display text-3xl font-extrabold leading-tight text-white">{t("welcome.heroTitle")}</h1>
+        <h1 className="mt-8 max-w-[15rem] font-display text-3xl font-extrabold leading-tight text-white">
+          {t("welcome.heroTitle")}
+        </h1>
         <p className="mt-2 max-w-xs text-sm text-navy-100">{t("welcome.heroSub")}</p>
+
+        {/* Trust points fill the space beside the worker illustration */}
+        <ul className="mt-5 flex flex-col items-start gap-2.5" aria-label={t("welcome.heroTitle")}>
+          {[t("welcome.chipVerified"), t("welcome.chipPayAfter"), t("welcome.chipLanguage")].map((text) => (
+            <li key={text} className="flex items-center gap-2 rounded-full bg-white/10 py-1.5 pl-1.5 pr-4 text-sm font-medium text-white backdrop-blur">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-400 text-navy-900">
+                <FiCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+              {text}
+            </li>
+          ))}
+        </ul>
 
         <img
           src="/hero-worker.png"
@@ -77,9 +99,10 @@ function Welcome() {
             <FiArrowRight className="h-5 w-5" aria-hidden="true" />
           </Link>
 
-          <div className="[&>div]:mx-auto">
-            <GoogleSignInButton onCredential={handleGoogle} text="continue_with" />
-          </div>
+          <GoogleOption
+            onCredential={handleGoogle}
+            onUnavailable={() => setError(t("google.unavailable"))}
+          />
 
           <Link
             to="/register"
@@ -90,7 +113,8 @@ function Welcome() {
           </Link>
         </div>
 
-        {error && <p className="mt-3 text-center text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="mt-3 text-center text-sm text-red-600">{error}</p>}
+        {busy && <p className="mt-3 text-center text-xs text-slate-500">{t("login.sending")}</p>}
 
         <p className="mt-5 text-center text-xs text-slate-500">
           {t("welcome.partnerAsk")}{" "}

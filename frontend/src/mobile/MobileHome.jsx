@@ -12,7 +12,6 @@ import { useUserLocation } from "../context/LocationContext";
 import { useLocalizedCategories } from "./catalog/useLocalizedCategories";
 import { useServiceCatalog } from "./catalog/useServiceCatalog";
 import { useI18n } from "./i18n/useI18n";
-import LanguageToggle from "./i18n/LanguageToggle";
 import { businessNow } from "./booking/bookingSteps";
 import {
   buildCategoryItems,
@@ -87,7 +86,6 @@ function MobileHome() {
           </button>
 
           <div className="flex shrink-0 items-center gap-2">
-            <LanguageToggle variant="dark" />
             <button
               type="button"
               onClick={() => navigate("/app/profile")}

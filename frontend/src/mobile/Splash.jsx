@@ -3,11 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { homeForRole } from "./mobileRoutes";
 import { useI18n } from "./i18n/useI18n";
+import { hasChosenLanguage } from "./i18n/languageChoice";
 
 /**
  * Step 1: full-screen logo. After a short pause it moves on:
  * a signed-in customer goes straight to the app, staff go to their dashboard,
- * and everyone else goes to the welcome (login / create / skip) screen.
+ * a new device goes to the language choice, and everyone else goes to welcome.
  */
 function Splash() {
   const { user, loading } = useAuth();
@@ -17,7 +18,12 @@ function Splash() {
   useEffect(() => {
     if (loading) return undefined;
     const timer = setTimeout(() => {
-      navigate(user ? homeForRole(user.role) : "/welcome", { replace: true });
+      if (user) {
+        navigate(homeForRole(user.role), { replace: true });
+        return;
+      }
+      // A new device picks its language first; returning devices go straight to welcome.
+      navigate(hasChosenLanguage() ? "/welcome" : "/language", { replace: true });
     }, 1600);
     return () => clearTimeout(timer);
   }, [loading, user, navigate]);

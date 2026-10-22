@@ -1,6 +1,10 @@
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import User from "../models/User.js";
+import OtpChallenge from "../models/OtpChallenge.js";
+import { sendLoginOtpSms } from "../services/sms.service.js";
+import { sendVerificationOtpEmail } from "../services/email.service.js";
 import { notifyAdminsForCity } from "../services/notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES } from "../constants/socketEvents.js";
 import { queueEmail } from "../services/queueService.js";
@@ -767,6 +771,15 @@ export const login = async (
     // Compare password
     // --------------------------------------------------------
 
+    // Phone-only accounts have no password. They sign in with a one-time code.
+    if (!user.password) {
+      auditLoginAttempt(req, { user, success: false, reason: "no_password_set", normalizedEmail: normalizedEmail || normalizedPhone });
+      return res.status(401).json({
+        success: false,
+        message: "This account signs in with a one-time code sent to your mobile number.",
+      });
+    }
+
     const passwordMatch =
       await user.comparePassword(password);
 
@@ -876,6 +889,72 @@ export const login = async (
 };
 
 // ============================================================
+// SHARED GOOGLE ACCOUNT RESOLUTION
+// ============================================================
+// Used by POST /auth/google and by the Gmail OTP login, so both apply the
+// same staff, deactivation and account-linking rules. Returns { user, created }
+// or { error: { status, message } }.
+// ============================================================
+
+async function resolveGoogleAccount({ req, email, googleId, displayName }) {
+    let user = (await User.findOne({ googleId })) || (await User.findOne({ email }));
+    let created = false;
+
+    if (user) {
+      if (user.role === "admin" || user.role === "super_admin") {
+        auditLoginAttempt(req, { user, success: false, reason: "google_not_allowed_for_staff", normalizedEmail: email });
+        return { error: { status: 403, message: "Staff accounts must log in with email and password." } };
+      }
+
+      if (!user.isActive) {
+        auditLoginAttempt(req, { user, success: false, reason: "account_deactivated", normalizedEmail: email });
+        return { error: { status: 403, message: "Your account has been deactivated. Please contact support." } };
+      }
+
+      if (user.googleId && user.googleId !== googleId) {
+        return { error: { status: 409, message: "This email is linked to a different Google account." } };
+      }
+
+      if (!user.googleId) {
+        user.googleId = googleId;
+
+        // Pre-hijack guard: if this email was registered with a password
+        // but never verified, whoever set that password may not own the
+        // email. Google just proved ownership, so kill the old password
+        // and every old session before linking.
+        if (!user.isVerified) {
+          user.password = crypto.randomBytes(32).toString("hex"); // hashed by the pre-save hook
+          await revokeAllSessions(user._id);
+          user.tokensValidAfter = new Date(); // access tokens minted before the re-link are revoked
+        }
+      }
+
+      user.isVerified = true; // Google already verified this email
+      user.lastLogin = new Date();
+      await user.save();
+    } else {
+      const name = (displayName || email.split("@")[0] || "").trim();
+
+      user = await User.create({
+        name: name.length >= 2 ? name.slice(0, 100) : `${name} user`.trim(),
+        email,
+        phone: "",
+        password: crypto.randomBytes(32).toString("hex"),
+        role: "user", // never taken from the request
+        createdBy: null,
+        isActive: true,
+        isVerified: true,
+        googleId,
+        authProvider: "google",
+        lastLogin: new Date(),
+      });
+      created = true;
+    }
+
+  return { user, created };
+}
+
+// ============================================================
 // GOOGLE SIGN-IN / SIGN-UP
 // ============================================================
 //
@@ -924,70 +1003,16 @@ export const googleAuth = async (req, res, next) => {
     }
 
     const email = normalizeEmail(payload.email);
-    const googleId = payload.sub;
-
-    let user = (await User.findOne({ googleId })) || (await User.findOne({ email }));
-    let created = false;
-
-    if (user) {
-      if (user.role === "admin" || user.role === "super_admin") {
-        auditLoginAttempt(req, { user, success: false, reason: "google_not_allowed_for_staff", normalizedEmail: email });
-        return res.status(403).json({
-          success: false,
-          message: "Staff accounts must log in with email and password.",
-        });
-      }
-
-      if (!user.isActive) {
-        auditLoginAttempt(req, { user, success: false, reason: "account_deactivated", normalizedEmail: email });
-        return res.status(403).json({
-          success: false,
-          message: "Your account has been deactivated. Please contact support.",
-        });
-      }
-
-      if (user.googleId && user.googleId !== googleId) {
-        return res.status(409).json({
-          success: false,
-          message: "This email is linked to a different Google account.",
-        });
-      }
-
-      if (!user.googleId) {
-        user.googleId = googleId;
-
-        // Pre-hijack guard: if this email was registered with a password
-        // but never verified, whoever set that password may not own the
-        // email. Google just proved ownership, so kill the old password
-        // and every old session before linking.
-        if (!user.isVerified) {
-          user.password = crypto.randomBytes(32).toString("hex"); // hashed by the pre-save hook
-          await revokeAllSessions(user._id);
-          user.tokensValidAfter = new Date(); // access tokens minted before the re-link are revoked
-        }
-      }
-
-      user.isVerified = true; // Google already verified this email
-      user.lastLogin = new Date();
-      await user.save();
-    } else {
-      const displayName = (payload.name || email.split("@")[0] || "").trim();
-
-      user = await User.create({
-        name: displayName.length >= 2 ? displayName.slice(0, 100) : `${displayName} user`.trim(),
-        email,
-        phone: "",
-        password: crypto.randomBytes(32).toString("hex"),
-        role: "user", // never taken from the request
-        createdBy: null,
-        isActive: true,
-        isVerified: true,
-        googleId,
-        authProvider: "google",
-        lastLogin: new Date(),
-      });
-      created = true;
+    const result = await resolveGoogleAccount({
+      req,
+      email,
+      googleId: payload.sub,
+      displayName: payload.name,
+    });
+    if (result.error) {
+      return res.status(result.error.status).json({ success: false, message: result.error.message });
     }
+    const { user, created } = result;
 
     auditLoginAttempt(req, { user, success: true, normalizedEmail: email });
 
@@ -1073,7 +1098,7 @@ export const getMe = async (
 // read from req.body.
 // ============================================================
 
-const PROFILE_SELF_EDITABLE_FIELDS = ["name", "phone"];
+const PROFILE_SELF_EDITABLE_FIELDS = ["name", "phone", "email"];
 
 export const updateProfile = async (req, res, next) => {
   try {
@@ -1086,7 +1111,7 @@ export const updateProfile = async (req, res, next) => {
       return res.status(404).json({ success: false, message: "User not found" });
     }
 
-    const { name, phone } = req.body;
+    const { name, phone, email } = req.body;
     const updates = {};
 
     if (name !== undefined) {
@@ -1113,6 +1138,23 @@ export const updateProfile = async (req, res, next) => {
       updates.phone = normalizedPhone;
     }
 
+    if (email !== undefined) {
+      const normalizedEmail = normalizeEmail(String(email));
+      if (!isStrictEmailAddress(normalizedEmail)) {
+        return res.status(400).json({ success: false, message: "Please provide a valid email address" });
+      }
+      if (normalizedEmail !== user.email) {
+        if (user.authProvider === "google") {
+          return res.status(400).json({ success: false, message: "Your email comes from your Google account and can't be changed." });
+        }
+        const emailTaken = await User.findOne({ email: normalizedEmail, _id: { $ne: user._id } }).select("_id").lean();
+        if (emailTaken) {
+          return res.status(409).json({ success: false, message: "An account with this email already exists" });
+        }
+        updates.email = normalizedEmail;
+      }
+    }
+
     // Only ever touches the allow-listed fields above — never role,
     // permissions, verification status, or any other protected field,
     // no matter what else is present in req.body.
@@ -1120,6 +1162,10 @@ export const updateProfile = async (req, res, next) => {
       if (updates[field] !== undefined) {
         user[field] = updates[field];
       }
+    }
+    // A new email address has not been verified yet.
+    if (updates.email !== undefined) {
+      user.isVerified = false;
     }
 
     await user.save();
@@ -2145,6 +2191,315 @@ export const logoutAll = async (req, res, next) => {
       description: "User signed out of all devices",
     });
     return res.status(200).json({ success: true, message: "Signed out of all devices" });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// ============================================================
+// OTP LOGIN — mobile customers
+// ============================================================
+//
+// Two ways in, one verification step. No password is asked for.
+//   • Mobile number: a 6-digit code is texted to the number.
+//   • Google: after Google confirms the Gmail address, a 6-digit code is
+//     emailed to that same address. Only after it is entered is the
+//     account signed in.
+//
+// A phone-only account is created on first verify. It has just the number;
+// name and email are added when the customer books.
+//
+// Endpoints:
+//   POST /auth/otp/phone    { phone }        -> { challengeId, maskedTarget }
+//   POST /auth/otp/google   { credential }   -> { challengeId, maskedTarget }
+//   POST /auth/otp/resend   { challengeId }  -> { challengeId, maskedTarget }
+//   POST /auth/otp/verify   { challengeId, code } -> { token, user }
+// ============================================================
+
+const OTP_LOGIN_EXPIRES_MINUTES = Number(process.env.OTP_LOGIN_EXPIRES_MINUTES) || 5;
+const OTP_RESEND_COOLDOWN_SECONDS = Number(process.env.OTP_RESEND_COOLDOWN_SECONDS) || 30;
+const INDIAN_MOBILE_E164 = /^\+91[6-9]\d{9}$/;
+
+/** Code delivery failed (SMS not configured, provider error, SMTP error). Nothing is stored. */
+class OtpDeliveryError extends Error {
+  constructor(cause) {
+    super("Could not send the login code");
+    this.name = "OtpDeliveryError";
+    this.cause = cause;
+  }
+}
+
+const otpDeliveryFailed = (res) =>
+  res.status(503).json({
+    success: false,
+    message: "We can't send login codes right now. Please try again in a few minutes.",
+  });
+
+/** "+919789747833" -> "+91 •••••• 7833" */
+const maskPhone = (phone) => {
+  const digits = phone.replace(/\D/g, "");
+  return `+${digits.slice(0, 2)} •••••• ${digits.slice(-4)}`;
+};
+
+/** "lavienrose405@gmail.com" -> "l•••••@gmail.com" */
+const maskEmail = (email) => {
+  const [local, domain] = email.split("@");
+  return `${local.slice(0, 1)}${"•".repeat(Math.max(3, local.length - 1))}@${domain}`;
+};
+
+const maskTarget = (challenge) => (challenge.kind === "phone" ? maskPhone(challenge.target) : maskEmail(challenge.target));
+
+const secondsSince = (date) => (Date.now() - new Date(date).getTime()) / 1000;
+
+const challengeResponse = (challenge) => ({
+  success: true,
+  challengeId: challenge._id,
+  maskedTarget: maskTarget(challenge),
+  expiresInSeconds: OTP_LOGIN_EXPIRES_MINUTES * 60,
+  resendInSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+});
+
+/**
+ * Generates a fresh code, delivers it, and only then stores its hash. If
+ * delivery fails, the challenge is left as it was (or never saved, if new).
+ */
+async function issueOtpCode(challenge) {
+  const code = generateOtp(6);
+  const previous = {
+    codeHash: challenge.codeHash,
+    attempts: challenge.attempts,
+    lastSentAt: challenge.lastSentAt,
+    expiresAt: challenge.expiresAt,
+  };
+  challenge.codeHash = hashSecret(`${challenge._id}:${code}`);
+  challenge.attempts = 0;
+  challenge.lastSentAt = new Date();
+  challenge.expiresAt = minutesFromNow(OTP_LOGIN_EXPIRES_MINUTES);
+
+  try {
+    if (challenge.kind === "phone") {
+      await sendLoginOtpSms({ phone: challenge.target, code, expiresMinutes: OTP_LOGIN_EXPIRES_MINUTES });
+    } else {
+      await sendVerificationOtpEmail({ to: challenge.target, name: "", otp: code, expiresMinutes: OTP_LOGIN_EXPIRES_MINUTES });
+    }
+  } catch (error) {
+    Object.assign(challenge, previous);
+    logger.error("Login OTP delivery failed", { kind: challenge.kind, code: error.code, error: error.message });
+    throw new OtpDeliveryError(error);
+  }
+
+  await challenge.save();
+}
+
+/** Returns seconds left before a new code may be sent to this target, or 0 if allowed now. */
+async function resendWait(kind, target) {
+  const last = await OtpChallenge.findOne({ kind, target }).sort({ lastSentAt: -1 }).select("lastSentAt").lean();
+  if (!last) return 0;
+  const elapsed = secondsSince(last.lastSentAt);
+  return elapsed < OTP_RESEND_COOLDOWN_SECONDS ? Math.ceil(OTP_RESEND_COOLDOWN_SECONDS - elapsed) : 0;
+}
+
+const tooSoon = (res, seconds) =>
+  res.status(429).json({
+    success: false,
+    message: `Please wait ${seconds} seconds before requesting another code.`,
+    retryAfterSeconds: seconds,
+  });
+
+/** POST /auth/otp/phone  body: { phone } */
+export const requestPhoneOtp = async (req, res, next) => {
+  try {
+    const phone = normalizePhone(req.body?.phone);
+    if (!INDIAN_MOBILE_E164.test(phone)) {
+      return res.status(400).json({ success: false, message: "Enter a valid 10-digit mobile number" });
+    }
+
+    const wait = await resendWait("phone", phone);
+    if (wait > 0) return tooSoon(res, wait);
+
+    const challenge = new OtpChallenge({
+      kind: "phone",
+      target: phone,
+      codeHash: "pending",
+      expiresAt: minutesFromNow(OTP_LOGIN_EXPIRES_MINUTES),
+    });
+    await issueOtpCode(challenge);
+    return res.status(200).json(challengeResponse(challenge));
+  } catch (error) {
+    if (error instanceof OtpDeliveryError) return otpDeliveryFailed(res);
+    return next(error);
+  }
+};
+
+/** POST /auth/otp/google  body: { credential } — Google confirms the Gmail, then a code is emailed to it. */
+export const requestGoogleOtp = async (req, res, next) => {
+  try {
+    const { credential } = req.body || {};
+    if (!credential || typeof credential !== "string") {
+      return res.status(400).json({ success: false, message: "Google credential is required" });
+    }
+
+    let payload;
+    try {
+      payload = await verifyGoogleCredential(credential);
+    } catch (err) {
+      if (err.code === "GOOGLE_NOT_CONFIGURED") {
+        logger.error("[auth] Google OTP sign-in attempted but GOOGLE_CLIENT_ID is not set");
+        return res.status(503).json({ success: false, message: "Google sign-in is not available right now." });
+      }
+      return res.status(401).json({ success: false, message: "Google sign-in failed. Please try again." });
+    }
+    if (!payload?.sub || !payload.email || !payload.email_verified) {
+      return res.status(401).json({ success: false, message: "Your Google account email is not verified." });
+    }
+
+    const email = normalizeEmail(payload.email);
+    const staff = await User.findOne({ email, role: { $in: ["admin", "super_admin"] } }).select("_id").lean();
+    if (staff) {
+      return res.status(403).json({ success: false, message: "Staff accounts must log in with email and password." });
+    }
+
+    const wait = await resendWait("google", email);
+    if (wait > 0) return tooSoon(res, wait);
+
+    const challenge = new OtpChallenge({
+      kind: "google",
+      target: email,
+      googleId: payload.sub,
+      googleName: String(payload.name || "").slice(0, 100),
+      codeHash: "pending",
+      expiresAt: minutesFromNow(OTP_LOGIN_EXPIRES_MINUTES),
+    });
+    await issueOtpCode(challenge);
+    return res.status(200).json(challengeResponse(challenge));
+  } catch (error) {
+    if (error instanceof OtpDeliveryError) return otpDeliveryFailed(res);
+    return next(error);
+  }
+};
+
+/** POST /auth/otp/resend  body: { challengeId } — sends a new code to the same number or email. */
+export const resendLoginOtp = async (req, res, next) => {
+  try {
+    const { challengeId } = req.body || {};
+    if (!mongoose.isValidObjectId(challengeId)) {
+      return res.status(400).json({ success: false, message: "This code request has expired. Start again." });
+    }
+
+    const challenge = await OtpChallenge.findById(challengeId);
+    if (!challenge) {
+      return res.status(400).json({ success: false, message: "This code request has expired. Start again." });
+    }
+
+    const wait = secondsSince(challenge.lastSentAt) < OTP_RESEND_COOLDOWN_SECONDS
+      ? Math.ceil(OTP_RESEND_COOLDOWN_SECONDS - secondsSince(challenge.lastSentAt))
+      : 0;
+    if (wait > 0) return tooSoon(res, wait);
+
+    await issueOtpCode(challenge);
+    return res.status(200).json(challengeResponse(challenge));
+  } catch (error) {
+    if (error instanceof OtpDeliveryError) return otpDeliveryFailed(res);
+    return next(error);
+  }
+};
+
+/** Finds or creates the account for a verified phone number. */
+async function resolvePhoneAccount({ req, phone }) {
+  const user = await User.findOne({ phone });
+
+  if (user) {
+    if (user.role === "admin" || user.role === "super_admin") {
+      auditLoginAttempt(req, { user, success: false, reason: "otp_not_allowed_for_staff", normalizedEmail: phone });
+      return { error: { status: 403, message: "Staff accounts must log in with email and password." } };
+    }
+    if (!user.isActive) {
+      auditLoginAttempt(req, { user, success: false, reason: "account_deactivated", normalizedEmail: phone });
+      return { error: { status: 403, message: "Your account has been deactivated. Please contact support." } };
+    }
+    user.lastLogin = new Date();
+    user.failedLoginCount = 0;
+    user.lockedUntil = null;
+    await user.save();
+    return { user, created: false };
+  }
+
+  const created = await User.create({
+    phone,
+    role: "user", // OTP sign-up only ever creates customers
+    authProvider: "phone",
+    createdBy: null,
+    isActive: true,
+    isVerified: false,
+    lastLogin: new Date(),
+  });
+  return { user: created, created: true };
+}
+
+/** POST /auth/otp/verify  body: { challengeId, code } */
+export const verifyLoginOtp = async (req, res, next) => {
+  try {
+    const { challengeId, code } = req.body || {};
+    const submitted = String(code ?? "").trim();
+    if (!mongoose.isValidObjectId(challengeId) || !/^\d{6}$/.test(submitted)) {
+      return res.status(400).json({ success: false, message: "Enter the 6-digit code we sent you." });
+    }
+
+    const challenge = await OtpChallenge.findById(challengeId).select("+codeHash");
+    if (!challenge) {
+      return res.status(400).json({ success: false, message: "This code is no longer valid. Request a new one." });
+    }
+    if (new Date(challenge.expiresAt) <= new Date()) {
+      return res.status(400).json({ success: false, message: "This code has expired. Request a new one." });
+    }
+    if (challenge.attempts >= OTP_MAX_ATTEMPTS) {
+      return res.status(429).json({ success: false, message: "Too many wrong attempts. Request a new code." });
+    }
+
+    if (!safeCompareHash(`${challenge._id}:${submitted}`, challenge.codeHash)) {
+      // Atomic increment, so parallel guesses cannot slip past the limit.
+      await OtpChallenge.updateOne({ _id: challenge._id }, { $inc: { attempts: 1 } });
+      const left = OTP_MAX_ATTEMPTS - (challenge.attempts + 1);
+      if (left <= 0) {
+        return res.status(429).json({ success: false, message: "Too many wrong attempts. Request a new code." });
+      }
+      return res.status(400).json({
+        success: false,
+        message: `Incorrect code. ${left} attempt${left === 1 ? "" : "s"} left.`,
+        attemptsLeft: left,
+      });
+    }
+
+    // Single use: only the request that deletes the document may sign in.
+    const consumed = await OtpChallenge.findOneAndDelete({ _id: challenge._id });
+    if (!consumed) {
+      return res.status(400).json({ success: false, message: "This code is no longer valid. Request a new one." });
+    }
+
+    let account;
+    if (consumed.kind === "phone") {
+      account = await resolvePhoneAccount({ req, phone: consumed.target });
+    } else {
+      account = await resolveGoogleAccount({
+        req,
+        email: consumed.target,
+        googleId: consumed.googleId,
+        displayName: consumed.googleName,
+      });
+    }
+    if (account.error) {
+      return res.status(account.error.status).json({ success: false, message: account.error.message });
+    }
+
+    const { user, created } = account;
+    auditLoginAttempt(req, { user, success: true, normalizedEmail: consumed.target });
+    return await sendAuthResponse(
+      res,
+      created ? 201 : 200,
+      user,
+      created ? "Account created" : "Login successful",
+      { emailVerified: user.isVerified, isNewAccount: created }
+    );
   } catch (error) {
     return next(error);
   }

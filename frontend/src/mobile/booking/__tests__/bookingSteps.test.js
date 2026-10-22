@@ -16,6 +16,8 @@ const TODAY = "2026-10-21";
 const VALID = {
   category: "electrician",
   description: "  Ceiling fan not working ",
+  name: "Ravi Kumar",
+  email: "ravi@example.com",
   address: "B-12, Sector 62",
   city: "Noida",
   scheduledDate: "2026-10-22",
@@ -122,4 +124,16 @@ test("the review price is the chosen service's price when known, otherwise the c
   assert.equal(selectionPrice({ services, categorySlug: "ac-repair", serviceName: "Service", categoryStartingPrice: 500 }), 500);
   assert.equal(selectionPrice({ services, categorySlug: "plumber", serviceName: "Gas refill", categoryStartingPrice: 300 }), 300);
   assert.equal(selectionPrice({ services, categorySlug: "ac-repair", serviceName: "", categoryStartingPrice: null }), null);
+});
+
+test("address step needs the customer's name and a valid email before booking", () => {
+  const noName = validateStep("address", { ...VALID, name: " " }, TODAY);
+  assert.ok(noName.name, "blank name is rejected");
+  const shortName = validateStep("address", { ...VALID, name: "R" }, TODAY);
+  assert.ok(shortName.name, "one-letter name is rejected");
+  const badEmail = validateStep("address", { ...VALID, email: "ravi@" }, TODAY);
+  assert.ok(badEmail.email, "incomplete email is rejected");
+  const missingEmail = validateStep("address", { ...VALID, email: "" }, TODAY);
+  assert.ok(missingEmail.email, "empty email is rejected");
+  assert.deepEqual(validateStep("address", VALID, TODAY), {}, "a complete address step is valid");
 });

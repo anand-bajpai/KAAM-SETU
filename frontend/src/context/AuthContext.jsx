@@ -111,6 +111,15 @@ export function AuthProvider({ children }) {
     return loggedInUser;
   }, []);
 
+  /** Completes an OTP sign-in (phone or Gmail). Same session handling as login(). */
+  const loginWithOtp = useCallback(async (challengeId, code) => {
+    const { token: newToken, user: otpUser } = await authService.verifyLoginOtp(challengeId, code);
+    setAccessToken(newToken);
+    setSessionHint(true);
+    setUser(otpUser);
+    return otpUser;
+  }, []);
+
   const googleLogin = useCallback(async (credential) => {
     const { token: newToken, user: googleUser } = await authService.googleLogin(credential);
     setAccessToken(newToken);
@@ -160,13 +169,14 @@ export function AuthProvider({ children }) {
       isAuthenticated: !!user,
       loading,
       login,
+      loginWithOtp,
       googleLogin,
       register,
       registerAsWorker,
       logout,
       setUser: updateUser,
     }),
-    [user, token, loading, login, googleLogin, register, registerAsWorker, logout, updateUser]
+    [user, token, loading, login, loginWithOtp, googleLogin, register, registerAsWorker, logout, updateUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
