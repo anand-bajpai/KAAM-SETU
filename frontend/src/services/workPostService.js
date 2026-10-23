@@ -26,6 +26,15 @@ export const listWorkerWorkPosts = async (workerId) => {
   return data;
 };
 
+/** The customer feed. Pass the previous page's `nextCursor` as `before` to load more. */
+export const listWorkPostFeed = async ({ city = "", before = "", limit = 10 } = {}) => {
+  const params = { limit };
+  if (city) params.city = city;
+  if (before) params.before = before;
+  const { data } = await apiClient.get("/work-posts/feed", { params });
+  return data;
+};
+
 export const listPendingWorkPosts = async () => {
   const { data } = await apiClient.get("/work-posts/pending");
   return data;

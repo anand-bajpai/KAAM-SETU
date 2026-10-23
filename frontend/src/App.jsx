@@ -56,6 +56,7 @@ const MobileWallet = lazy(() => import("./mobile/MobileWallet"));
 const MobileProfile = lazy(() => import("./mobile/MobileProfile"));
 const MobileEditProfile = lazy(() => import("./mobile/MobileEditProfile"));
 const MobileWorkerWork = lazy(() => import("./mobile/MobileWorkerWork"));
+const MobileWorkFeed = lazy(() => import("./mobile/MobileWorkFeed"));
 const AdminWorkPosts = lazy(() => import("./pages/Dashboard/AdminWorkPosts"));
 import CustomerMobileRedirect from "./components/auth/CustomerMobileRedirect";
 
@@ -95,6 +96,7 @@ function App() {
               <Route path="/app/bookings" element={mobileOnly(<MobileBookings />)} />
               <Route path="/app/wallet" element={mobileOnly(<MobileWallet />)} />
               <Route path="/app/profile" element={mobileOnly(<MobileProfile />)} />
+              <Route path="/app/work" element={mobileOnly(<MobileWorkFeed />)} />
               <Route path="/app/workers/:workerId" element={mobileOnly(<MobileWorkerWork />)} />
               <Route
                 path="/app/profile/edit"

@@ -144,7 +144,7 @@ function WorkerWorkSection() {
       <section className="rounded-2xl border border-orange-100 bg-white p-4 shadow-sm">
         <h3 className="font-display text-base font-bold text-navy-800">Share your work</h3>
         <p className="mt-1 text-sm text-slate-500">
-          Post photos or a short video (up to 60 seconds) from a job you completed. Customers see it on your profile.
+          Post photos or a short video (up to 60 seconds) from a job you completed. Customers see it on your profile and in the work feed.
         </p>
 
         {loadError && <p role="alert" className="mt-3 text-sm text-red-600">{loadError}</p>}

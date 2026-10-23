@@ -1,14 +1,16 @@
 import { NavLink } from "react-router-dom";
 import { FiHome, FiClipboard, FiCreditCard } from "react-icons/fi";
+import { LuImages } from "react-icons/lu";
 import { useI18n } from "./i18n/useI18n";
 
 /**
- * Fixed bottom tab bar. The routes are the app's existing mobile routes; only
- * the set of tabs and their labels changed. Centred to the phone-width column on larger screens.
+ * Fixed bottom tab bar: Home, Work (the feed of finished jobs), Bookings, Payments.
+ * Centred to the phone-width column on larger screens.
  */
 function tabs(t) {
   return [
     { to: "/app", label: t("nav.home"), icon: FiHome, end: true },
+    { to: "/app/work", label: t("nav.work"), icon: LuImages },
     { to: "/app/bookings", label: t("nav.bookings"), icon: FiClipboard },
     { to: "/app/wallet", label: t("nav.payments"), icon: FiCreditCard },
   ];
@@ -21,7 +23,7 @@ function BottomNav() {
       aria-label={t("nav.aria")}
       className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-[430px] border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className="grid grid-cols-3">
+      <ul className="grid grid-cols-4">
         {tabs(t).map(({ to, label, icon: Icon, end }) => (
           <li key={to} className="min-w-0">
             <NavLink

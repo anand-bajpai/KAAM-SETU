@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { FiMenu, FiX, FiGlobe, FiChevronDown, FiMapPin } from "react-icons/fi";
+import { FiMenu, FiX, FiGlobe, FiChevronDown, FiMapPin, FiPlusSquare } from "react-icons/fi";
 import Container from "../common/Container";
 import Button from "../common/Button";
 import { LANGUAGES } from "../../constants";
@@ -211,6 +211,15 @@ function Navbar() {
           {isPanel && <NotificationBell />}
           {isWorker && (
             <>
+              {/* Phone only: opens the "My work" composer, the worker's way to post finished work. */}
+              <Link
+                to="/worker/dashboard#work"
+                aria-label="Post your work"
+                title="Post your work"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-navy-800"
+              >
+                <FiPlusSquare className="h-6 w-6" aria-hidden="true" />
+              </Link>
               <NotificationBell />
               <button
                 type="button"

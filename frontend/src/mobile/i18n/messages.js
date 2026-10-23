@@ -27,6 +27,17 @@ export const MESSAGES = {
     "work.prev": "Previous",
     "work.next": "Next",
 
+    "feed.title": "Recent work",
+    "feed.filter": "Show work from",
+    "feed.myCity": "In {city}",
+    "feed.allCities": "All cities",
+    "feed.empty": "No work has been posted yet.",
+    "feed.error": "Could not load work right now. Please try again.",
+    "feed.loadMore": "Load more",
+    "feed.loadingMore": "Loading…",
+    "feed.viewProfile": "View profile",
+    "feed.book": "Book this service",
+
     "langScreen.title": "Choose your language",
     "langScreen.sub": "You can change this later in Settings.",
     "langScreen.english": "English",
@@ -96,6 +107,7 @@ export const MESSAGES = {
 
     "nav.aria": "Main",
     "nav.home": "Home",
+    "nav.work": "Work",
     "nav.services": "Services",
     "nav.bookings": "Bookings",
     "nav.payments": "Payments",
@@ -394,6 +406,17 @@ export const MESSAGES = {
     "work.prev": "पिछला",
     "work.next": "अगला",
 
+    "feed.title": "हाल का काम",
+    "feed.filter": "इन जगहों का काम दिखाएं",
+    "feed.myCity": "{city} में",
+    "feed.allCities": "सभी शहर",
+    "feed.empty": "अभी तक कोई काम पोस्ट नहीं हुआ है।",
+    "feed.error": "अभी काम लोड नहीं हो सका। कृपया फिर से कोशिश करें।",
+    "feed.loadMore": "और देखें",
+    "feed.loadingMore": "लोड हो रहा है…",
+    "feed.viewProfile": "प्रोफ़ाइल देखें",
+    "feed.book": "यह सेवा बुक करें",
+
     "langScreen.title": "अपनी भाषा चुनें",
     "langScreen.sub": "आप इसे बाद में सेटिंग्स में बदल सकते हैं।",
     "langScreen.english": "English",
@@ -463,6 +486,7 @@ export const MESSAGES = {
 
     "nav.aria": "मुख्य मेनू",
     "nav.home": "होम",
+    "nav.work": "काम",
     "nav.services": "सेवाएं",
     "nav.bookings": "बुकिंग",
     "nav.payments": "भुगतान",

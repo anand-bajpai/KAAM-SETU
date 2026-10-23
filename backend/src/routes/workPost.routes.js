@@ -6,12 +6,16 @@ import {
   listMyWorkPosts,
   deleteMyWorkPost,
   listWorkerWorkPosts,
+  listWorkPostFeed,
   listPendingWorkPosts,
   approveWorkPost,
   rejectWorkPost,
 } from "../controllers/workPost.controller.js";
 
 const router = Router();
+
+// Public: the customer feed of approved work. No account needed to browse.
+router.get("/feed", listWorkPostFeed);
 
 // Public: approved work of an approved worker. Customers can browse without an account.
 router.get("/worker/:workerId", listWorkerWorkPosts);

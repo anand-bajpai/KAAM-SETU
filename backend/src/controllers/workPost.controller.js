@@ -14,6 +14,7 @@ import logger from "../utils/logger.js";
  *   GET    /work-posts/mine            worker   own posts, all statuses
  *   DELETE /work-posts/:id             worker   delete own post and its media
  *   GET    /work-posts/worker/:workerId public  approved posts of an approved worker
+ *   GET    /work-posts/feed            public  newest approved posts across workers (cursor paged)
  *   GET    /work-posts/pending         admin    review queue (city-scoped)
  *   PATCH  /work-posts/:id/approve     admin    publish (city-scoped)
  *   PATCH  /work-posts/:id/reject      admin    reject with a reason (city-scoped)
@@ -253,6 +254,73 @@ export async function listWorkerWorkPosts(req, res, next) {
         completedJobs: worker.workerProfile?.completedJobs ?? 0,
       },
       posts: posts.map(toPublicPost),
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+const FEED_PAGE_SIZE = 10;
+const FEED_MAX_PAGE_SIZE = 20;
+
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * GET /work-posts/feed?city=&before=&limit=  — public, no login.
+ *
+ * The customer's "work" feed: newest approved posts from workers who are still
+ * approved and active. A worker who is suspended or unapproved drops out of the
+ * feed at once, even if their posts are approved. `city` filters case-insensitively.
+ * Paging is by cursor: send the `nextCursor` of one page as `before` for the next.
+ */
+export async function listWorkPostFeed(req, res, next) {
+  try {
+    const parsedLimit = Number.parseInt(req.query.limit, 10);
+    const limit = Math.min(FEED_MAX_PAGE_SIZE, Math.max(1, Number.isNaN(parsedLimit) ? FEED_PAGE_SIZE : parsedLimit));
+    const city = String(req.query.city || "").trim().slice(0, 80);
+    const before = req.query.before ? new Date(String(req.query.before)) : null;
+
+    const filter = { status: "approved" };
+    if (city) filter.city = new RegExp(`^${escapeRegex(city)}$`, "i");
+    if (before && !Number.isNaN(before.getTime())) filter.createdAt = { $lt: before };
+
+    // One extra row tells us whether another page exists without a count query.
+    const rows = await WorkPost.find(filter).sort({ createdAt: -1 }).limit(limit + 1).lean();
+    const page = rows.slice(0, limit);
+
+    const workers = await User.find({
+      _id: { $in: [...new Set(page.map((post) => String(post.worker)))] },
+      role: "worker",
+      isActive: true,
+      "workerProfile.verificationStatus": "approved",
+    })
+      .select("name workerProfile.city workerProfile.categories workerProfile.rating workerProfile.completedJobs")
+      .lean();
+    const workerById = new Map(workers.map((worker) => [String(worker._id), worker]));
+
+    const posts = page.flatMap((post) => {
+      const worker = workerById.get(String(post.worker));
+      if (!worker) return [];
+      return [
+        {
+          ...toPublicPost(post),
+          city: post.city,
+          worker: {
+            _id: worker._id,
+            name: worker.name,
+            city: worker.workerProfile?.city || "",
+            categories: worker.workerProfile?.categories || [],
+            rating: worker.workerProfile?.rating ?? 0,
+            completedJobs: worker.workerProfile?.completedJobs ?? 0,
+          },
+        },
+      ];
+    });
+
+    return res.status(200).json({
+      success: true,
+      posts,
+      nextCursor: rows.length > limit ? page[page.length - 1].createdAt.toISOString() : null,
     });
   } catch (error) {
     return next(error);
