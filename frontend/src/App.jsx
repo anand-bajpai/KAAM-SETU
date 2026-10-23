@@ -1,5 +1,5 @@
 import { lazy } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 import MainLayout from "./layouts/MainLayout";
 import Home from "./pages/Home/Home";
@@ -54,6 +54,17 @@ const MobileServiceDetail = lazy(() => import("./mobile/MobileServiceDetail"));
 const MobileBookings = lazy(() => import("./mobile/MobileBookings"));
 const MobileWallet = lazy(() => import("./mobile/MobileWallet"));
 const MobileProfile = lazy(() => import("./mobile/MobileProfile"));
+
+/**
+ * On phones a customer's home is the mobile app, so the desktop customer
+ * dashboard is never shown there. Every old link to it (login, register,
+ * booking CTAs, the desktop menu) lands here and is sent to the mobile app.
+ * A "#bookings" link opens the mobile Bookings tab.
+ */
+function PhoneRedirect({ to, hashTo = {} }) {
+  const { hash } = useLocation();
+  return <Navigate to={hashTo[hash] || to} replace />;
+}
 
 function App() {
   const isMobile = useIsMobile();
@@ -134,7 +145,11 @@ function App() {
                 path="/user/dashboard"
                 element={
                   <ProtectedRoute roles={["user"]}>
-                    <UserDashboard />
+                    {isMobile ? (
+                      <PhoneRedirect to="/app" hashTo={{ "#bookings": "/app/bookings" }} />
+                    ) : (
+                      <UserDashboard />
+                    )}
                   </ProtectedRoute>
                 }
               />
