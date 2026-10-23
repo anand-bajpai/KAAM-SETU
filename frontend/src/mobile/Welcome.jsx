@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { FiPhone, FiMail, FiArrowRight, FiCheck } from "react-icons/fi";
-import * as authService from "../services/authService";
 import GoogleOption from "./GoogleOption";
 import { CUSTOMER_HOME } from "./mobileRoutes";
 import { useI18n } from "./i18n/useI18n";
@@ -9,34 +8,12 @@ import { useI18n } from "./i18n/useI18n";
 /**
  * Welcome: log in with a mobile number, sign in with Google, create an
  * account, or skip. Phone and Gmail both sign in with a one-time code, so no
- * password is needed. The language is chosen on the screen before this one,
- * and changed later in Settings.
+ * password is needed.
  */
 function Welcome() {
   const navigate = useNavigate();
   const { t } = useI18n();
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const handleGoogle = async (credential) => {
-    setError("");
-    setBusy(true);
-    try {
-      const data = await authService.requestGoogleOtp(credential);
-      navigate("/otp", {
-        state: {
-          kind: "google",
-          challengeId: data.challengeId,
-          maskedTarget: data.maskedTarget,
-          resendInSeconds: data.resendInSeconds,
-        },
-      });
-    } catch (err) {
-      setError(err?.response?.data?.message || t("common.googleFailed"));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="welcome-compact flex min-h-[100dvh] flex-col bg-white">
@@ -108,11 +85,7 @@ function Welcome() {
             <FiArrowRight className="h-5 w-5" aria-hidden="true" />
           </Link>
 
-          <GoogleOption
-            className="welcome-action"
-            onCredential={handleGoogle}
-            onUnavailable={() => setError(t("google.unavailable"))}
-          />
+          <GoogleOption className="welcome-action" onUnavailable={() => setError(t("google.unavailable"))} />
 
           <Link
             to="/register"
@@ -124,7 +97,6 @@ function Welcome() {
         </div>
 
         {error && <p role="alert" className="mt-3 text-center text-sm text-red-600">{error}</p>}
-        {busy && <p className="mt-3 text-center text-xs text-slate-500">{t("login.sending")}</p>}
 
         <p className="welcome-partner mt-5 text-center text-xs text-slate-500">
           {t("welcome.partnerAsk")}{" "}

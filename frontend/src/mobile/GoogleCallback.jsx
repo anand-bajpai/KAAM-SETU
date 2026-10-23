@@ -1,0 +1,91 @@
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import * as authService from "../services/authService";
+import { nonceMatches, parseGoogleFragment, takeGoogleReturn } from "./googleRedirect";
+import { useI18n } from "./i18n/useI18n";
+
+/** Network failure (no answer from the server) versus an answer that refused the sign-in. */
+function googleErrorText(err, t) {
+  if (err?.response?.data?.message) return err.response.data.message;
+  if (err?.response) return t("common.googleFailed");
+  return t("google.network");
+}
+
+/**
+ * Google sends the person back here with their ID token in the URL. The token is
+ * checked against the nonce this browser sent, then the backend verifies it. From
+ * there the flow is the usual one: a code goes to the Gmail address and the
+ * person confirms it on the code screen.
+ */
+function GoogleCallback() {
+  const navigate = useNavigate();
+  const { t } = useI18n();
+  const [failure, setFailure] = useState("");
+  const started = useRef(false);
+
+  useEffect(() => {
+    // Strict Mode runs effects twice; the token must be used exactly once.
+    if (started.current) return;
+    started.current = true;
+
+    const { expectedNonce, from } = takeGoogleReturn();
+    const result = parseGoogleFragment(window.location.hash);
+    // Keep the token out of the address bar and history.
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+
+    if (result.error) {
+      setFailure(result.error === "access_denied" ? t("google.cancelled") : t("common.googleFailed"));
+      return;
+    }
+    if (!nonceMatches(result.idToken, expectedNonce)) {
+      setFailure(t("common.googleFailed"));
+      return;
+    }
+
+    authService
+      .requestGoogleOtp(result.idToken)
+      .then((data) => {
+        navigate("/otp", {
+          replace: true,
+          state: {
+            kind: "google",
+            challengeId: data.challengeId,
+            maskedTarget: data.maskedTarget,
+            resendInSeconds: data.resendInSeconds,
+            from,
+          },
+        });
+      })
+      .catch((err) => setFailure(googleErrorText(err, t)));
+  }, [navigate, t]);
+
+  if (failure) {
+    return (
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-white px-6 text-center">
+        <p role="alert" className="max-w-xs text-sm text-red-600">
+          {failure}
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate("/welcome", { replace: true })}
+          className="mt-6 rounded-2xl bg-orange-500 px-6 py-3 font-display font-semibold text-white shadow-glow"
+        >
+          {t("google.backToLogin")}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-gradient-to-b from-navy-800 to-navy-900 px-6 text-center text-white">
+      <div className="flex gap-1.5" aria-label={t("common.loading")}>
+        <span className="h-2 w-2 animate-bounce rounded-full bg-orange-400 [animation-delay:-0.3s]" />
+        <span className="h-2 w-2 animate-bounce rounded-full bg-orange-400 [animation-delay:-0.15s]" />
+        <span className="h-2 w-2 animate-bounce rounded-full bg-orange-400" />
+      </div>
+      <p className="mt-6 text-sm text-navy-200">{t("google.verifying")}</p>
+    </div>
+  );
+}
+
+export default GoogleCallback;

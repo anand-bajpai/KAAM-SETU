@@ -51,35 +51,46 @@ export function LocationProvider({ children }) {
     writeStored(next);
   }, []);
 
-  /** Asks the browser for GPS, then names the place. Browser permission prompt appears here. */
+  /**
+   * Asks the browser for GPS, then names the place. The browser permission
+   * prompt appears here. Resolves to "ok", "denied" or "error" so the caller
+   * can show the next step.
+   */
   const detect = useCallback(() => {
     if (!navigator.geolocation) {
       setStatus("error");
-      return;
+      return Promise.resolve("error");
     }
     setStatus("detecting");
-    navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        const lat = Number(coords.latitude.toFixed(5));
-        const lng = Number(coords.longitude.toFixed(5));
-        let place = null;
-        try {
-          place = await reverseGeocode(lat, lng);
-        } catch {
-          place = null;
-        }
-        save({
-          source: "gps",
-          area: place?.area || "Current location",
-          city: place?.city || "",
-          lat,
-          lng,
-        });
-        setStatus("idle");
-      },
-      (err) => setStatus(err?.code === 1 ? "denied" : "error"),
-      { enableHighAccuracy: false, timeout: 12000, maximumAge: 10 * 60 * 1000 }
-    );
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        async ({ coords }) => {
+          const lat = Number(coords.latitude.toFixed(5));
+          const lng = Number(coords.longitude.toFixed(5));
+          let place = null;
+          try {
+            place = await reverseGeocode(lat, lng);
+          } catch {
+            place = null;
+          }
+          save({
+            source: "gps",
+            area: place?.area || "Current location",
+            city: place?.city || "",
+            lat,
+            lng,
+          });
+          setStatus("idle");
+          resolve("ok");
+        },
+        (err) => {
+          const result = err?.code === 1 ? "denied" : "error";
+          setStatus(result);
+          resolve(result);
+        },
+        { enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60 * 1000 }
+      );
+    });
   }, [save]);
 
   const setManual = useCallback(

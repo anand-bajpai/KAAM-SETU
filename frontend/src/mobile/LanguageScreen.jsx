@@ -11,7 +11,7 @@ const OPTIONS = [
 /**
  * First screen on a new device, shown after the splash. Picking a language
  * switches the text on this screen at once. Continue remembers the choice and
- * opens the welcome screen. Settings can change it later.
+ * opens the role choice. Settings can change it later.
  */
 function LanguageScreen() {
   const navigate = useNavigate();
@@ -19,7 +19,7 @@ function LanguageScreen() {
 
   const next = () => {
     markLanguageChosen();
-    navigate("/welcome", { replace: true });
+    navigate("/role", { replace: true });
   };
 
   return (

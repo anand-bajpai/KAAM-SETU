@@ -46,6 +46,9 @@ const Splash = lazy(() => import("./mobile/Splash"));
 const Welcome = lazy(() => import("./mobile/Welcome"));
 const MobileLogin = lazy(() => import("./mobile/MobileLogin"));
 const LanguageScreen = lazy(() => import("./mobile/LanguageScreen"));
+const RoleChoice = lazy(() => import("./mobile/RoleChoice"));
+const GoogleCallback = lazy(() => import("./mobile/GoogleCallback"));
+const LocationSetup = lazy(() => import("./mobile/LocationSetup"));
 const MobileOtp = lazy(() => import("./mobile/MobileOtp"));
 const MobileHome = lazy(() => import("./mobile/MobileHome"));
 const MobileBook = lazy(() => import("./mobile/MobileBook"));
@@ -88,7 +91,19 @@ function App() {
               {/* Mobile customer app (phone only). */}
               <Route path="/language" element={mobileOnly(<LanguageScreen />, "/login")} />
               <Route path="/otp" element={mobileOnly(<MobileOtp />, "/login")} />
+              <Route path="/role" element={mobileOnly(<RoleChoice />, "/login")} />
               <Route path="/welcome" element={mobileOnly(<Welcome />, "/login")} />
+              {/* Google sends the person back here. Not limited to phones, so the return always lands. */}
+              <Route path="/google-callback" element={<GoogleCallback />} />
+              <Route
+                path="/location-setup"
+                element={mobileOnly(
+                  <ProtectedRoute roles={["user"]}>
+                    <LocationSetup />
+                  </ProtectedRoute>,
+                  "/login"
+                )}
+              />
               <Route path="/app" element={mobileOnly(<MobileHome />)} />
               <Route path="/app/services" element={mobileOnly(<MobileServices />)} />
               <Route path="/app/services/:categorySlug" element={mobileOnly(<MobileServiceDetail />)} />

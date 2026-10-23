@@ -7,7 +7,17 @@
  * Paths that use the mobile app flow when the viewport is mobile-sized.
  * MainLayout uses this to hide the desktop navbar and footer for these pages.
  */
-const MOBILE_FLOW_EXACT = ["/", "/language", "/welcome", "/login", "/register", "/otp"];
+const MOBILE_FLOW_EXACT = [
+  "/",
+  "/language",
+  "/role",
+  "/welcome",
+  "/login",
+  "/register",
+  "/otp",
+  "/google-callback",
+  "/location-setup",
+];
 
 export function isMobileFlowPath(pathname = "") {
   return (
@@ -30,7 +40,7 @@ export const CUSTOMER_HOME = "/app";
  */
 export function returnPathAfterLogin(from, roleHome) {
   const path = from?.pathname;
-  const isEntryScreen = path === "/" || path === "/welcome" || path === "/login";
+  const isEntryScreen = path === "/" || path === "/role" || path === "/welcome" || path === "/login";
   if (path && isMobileFlowPath(path) && !isEntryScreen) return path;
   return roleHome;
 }

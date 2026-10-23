@@ -8,7 +8,7 @@ import { hasChosenLanguage } from "./i18n/languageChoice";
 /**
  * Step 1: full-screen logo. After a short pause it moves on:
  * a signed-in customer goes straight to the app, staff go to their dashboard,
- * a new device goes to the language choice, and everyone else goes to welcome.
+ * a new device goes to the language choice, and everyone else goes to the role choice.
  */
 function Splash() {
   const { user, loading } = useAuth();
@@ -22,8 +22,8 @@ function Splash() {
         navigate(homeForRole(user.role), { replace: true });
         return;
       }
-      // A new device picks its language first; returning devices go straight to welcome.
-      navigate(hasChosenLanguage() ? "/welcome" : "/language", { replace: true });
+      // A new device picks its language first; then everyone chooses services or partner.
+      navigate(hasChosenLanguage() ? "/role" : "/language", { replace: true });
     }, 1600);
     return () => clearTimeout(timer);
   }, [loading, user, navigate]);

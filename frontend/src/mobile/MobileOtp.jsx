@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { FiArrowLeft } from "react-icons/fi";
 import { useAuth } from "../context/AuthContext";
+import { useUserLocation } from "../context/LocationContext";
 import * as authService from "../services/authService";
 import { returnPathAfterLogin } from "./mobileRoutes";
+import { shouldAskLocation } from "./locationSetup";
 import { useI18n } from "./i18n/useI18n";
 
 const CODE_LENGTH = 6;
@@ -16,6 +18,7 @@ const DEFAULT_RESEND_SECONDS = 30;
  */
 function MobileOtp() {
   const { loginWithOtp } = useAuth();
+  const { location: savedLocation } = useUserLocation();
   const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
@@ -51,7 +54,13 @@ function MobileOtp() {
     try {
       const user = await loginWithOtp(challengeId, value);
       const target = returnPathAfterLogin(from, user.role);
-      navigate(target, { replace: true, state: target === from?.pathname ? from?.state : undefined });
+      const targetState = target === from?.pathname ? from?.state : undefined;
+      // A new customer is asked for live location once, then goes on to where they were headed.
+      if (shouldAskLocation({ role: user.role, savedLocation })) {
+        navigate("/location-setup", { replace: true, state: { next: target, nextState: targetState } });
+        return;
+      }
+      navigate(target, { replace: true, state: targetState });
     } catch (err) {
       const attemptsLeft = err?.response?.data?.attemptsLeft;
       setError(attemptsLeft !== undefined ? t("otp.wrongAttempts", { count: attemptsLeft }) : err?.response?.data?.message || t("otp.failed"));

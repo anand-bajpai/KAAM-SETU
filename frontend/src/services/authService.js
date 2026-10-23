@@ -63,7 +63,8 @@ export const requestPhoneOtp = async (phone) => {
 
 /** Google confirmed the Gmail address; a code is emailed to it. Same return shape as requestPhoneOtp. */
 export const requestGoogleOtp = async (credential) => {
-  const { data } = await apiClient.post("/auth/otp/google", { credential });
+  // Google's token check and the code email can be slow on mobile networks; give them longer than the default.
+  const { data } = await apiClient.post("/auth/otp/google", { credential }, { timeout: 30000 });
   return data;
 };
 

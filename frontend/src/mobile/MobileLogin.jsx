@@ -45,24 +45,6 @@ function MobileLogin() {
     }
   };
 
-  const handleGoogle = async (credential) => {
-    setError("");
-    try {
-      const data = await authService.requestGoogleOtp(credential);
-      navigate("/otp", {
-        state: {
-          kind: "google",
-          challengeId: data.challengeId,
-          maskedTarget: data.maskedTarget,
-          resendInSeconds: data.resendInSeconds,
-          from,
-        },
-      });
-    } catch (err) {
-      setError(err?.response?.data?.message || t("common.googleFailed"));
-    }
-  };
-
   return (
     <div className="flex min-h-[100dvh] flex-col bg-white px-5 pb-8 pt-[calc(1rem+env(safe-area-inset-top))]">
       <div className="flex items-center">
@@ -117,7 +99,7 @@ function MobileLogin() {
         <span className="h-px flex-1 bg-slate-200" />
       </div>
 
-      <GoogleOption onCredential={handleGoogle} onUnavailable={() => setError(t("google.unavailable"))} />
+      <GoogleOption from={from} onUnavailable={() => setError(t("google.unavailable"))} />
 
       <p className="mt-auto pt-10 text-center text-sm text-slate-600">{t("login.newHereHint")}</p>
     </div>

@@ -26,6 +26,7 @@ import logger from "../utils/logger.js";
 import { normalizePhone, isValidPhone, looksLikeEmail } from "../utils/phone.js";
 import cloudinary from "../config/cloudinary.js";
 import { verifyGoogleCredential } from "../config/google.js";
+import { googleRejectionMessage } from "../utils/googleRejection.js";
 import { resolveCategories } from "../services/categoryResolver.service.js";
 import { isStrictEmailAddress } from "../utils/emailAddress.js";
 import { LOGIN_MAX_FAILURES, LOGIN_LOCK_MINUTES, isLockedOut, lockoutMinutesRemaining } from "../utils/loginLockout.js";
@@ -992,7 +993,8 @@ export const googleAuth = async (req, res, next) => {
           message: "Google sign-in is not available right now. Please use email and password.",
         });
       }
-      return res.status(401).json({ success: false, message: "Google sign-in failed. Please try again." });
+      logger.warn("[auth] Google ID token rejected", { reason: err?.message });
+      return res.status(401).json({ success: false, message: googleRejectionMessage(err) });
     }
 
     if (!payload?.sub || !payload.email || !payload.email_verified) {
@@ -2347,7 +2349,8 @@ export const requestGoogleOtp = async (req, res, next) => {
         logger.error("[auth] Google OTP sign-in attempted but GOOGLE_CLIENT_ID is not set");
         return res.status(503).json({ success: false, message: "Google sign-in is not available right now." });
       }
-      return res.status(401).json({ success: false, message: "Google sign-in failed. Please try again." });
+      logger.warn("[auth] Google ID token rejected", { reason: err?.message });
+      return res.status(401).json({ success: false, message: googleRejectionMessage(err) });
     }
     if (!payload?.sub || !payload.email || !payload.email_verified) {
       return res.status(401).json({ success: false, message: "Your Google account email is not verified." });

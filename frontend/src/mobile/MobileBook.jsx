@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { FiLock } from "react-icons/fi";
 import MobileShell from "./MobileShell";
 import TopBar from "./TopBar";
-import { StepProgress, ServiceStep, AddressStep, ScheduleStep, ReviewStep, BookingSuccess } from "./booking/BookingSteps.jsx";
+import { StepProgress, ServiceStep, AddressStep, ScheduleStep, ReviewStep, BookingSuccess } from "./booking/BookingSteps";
 import {
   BOOKING_STEPS,
   validateStep,
