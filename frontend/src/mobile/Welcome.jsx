@@ -39,9 +39,9 @@ function Welcome() {
   };
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-white">
+    <div className="welcome-compact flex min-h-[100dvh] flex-col bg-white">
       {/* Hero */}
-      <div className="flex flex-1 flex-col bg-gradient-to-b from-navy-800 via-navy-700 to-navy-600 px-6 pb-6 pt-[calc(1.5rem+env(safe-area-inset-top))] text-white">
+      <div className="welcome-hero flex flex-1 flex-col bg-gradient-to-b from-navy-800 via-navy-700 to-navy-600 px-6 pb-6 pt-[calc(1.5rem+env(safe-area-inset-top))] text-white">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-display text-xl font-extrabold">
             <img src="/logo-icon.svg" alt="" width={28} height={32} className="h-8 w-auto" />
@@ -60,15 +60,15 @@ function Welcome() {
 
         {/* Text and the worker photo sit in separate columns, so the photo never covers the text.
             The column widths scale with the screen. */}
-        <div className="mt-6 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+        <div className="welcome-grid mt-6 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
           <div className="min-w-0">
-            <h1 className="font-display text-[clamp(1.6rem,7vw,2rem)] font-extrabold leading-tight text-white">
+            <h1 className="welcome-title font-display text-[clamp(1.6rem,7vw,2rem)] font-extrabold leading-tight text-white">
               {t("welcome.heroTitle")}
             </h1>
-            <p className="mt-2 text-sm text-navy-100">{t("welcome.heroSub")}</p>
+            <p className="welcome-sub mt-2 text-sm text-navy-100">{t("welcome.heroSub")}</p>
 
             {/* Trust points */}
-            <ul className="mt-4 flex flex-col items-start gap-2" aria-label={t("welcome.heroTitle")}>
+            <ul className="welcome-chips mt-4 flex flex-col items-start gap-2" aria-label={t("welcome.heroTitle")}>
               {[t("welcome.chipVerified"), t("welcome.chipPayAfter"), t("welcome.chipLanguage")].map((text) => (
                 <li key={text} className="flex max-w-full items-center gap-2 rounded-2xl bg-white/10 py-1.5 pl-1.5 pr-3 text-left text-sm font-medium leading-snug text-white backdrop-blur">
                   <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-400 text-navy-900">
@@ -92,14 +92,14 @@ function Welcome() {
       </div>
 
       {/* Actions */}
-      <div className="relative z-10 -mt-6 rounded-t-3xl bg-white px-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-7 shadow-card">
+      <div className="welcome-sheet relative z-10 -mt-6 rounded-t-3xl bg-white px-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-7 shadow-card">
         <h2 className="font-display text-lg font-bold text-navy-800">{t("welcome.startTitle")}</h2>
-        <p className="mb-5 text-sm text-slate-500">{t("welcome.startSub")}</p>
+        <p className="welcome-start-sub mb-5 text-sm text-slate-500">{t("welcome.startSub")}</p>
 
         <div className="space-y-3">
           <Link
             to="/login"
-            className="flex w-full items-center justify-between rounded-2xl bg-orange-500 px-5 py-4 font-display font-semibold text-white shadow-glow transition active:scale-[0.99]"
+            className="welcome-action flex w-full items-center justify-between rounded-2xl bg-orange-500 px-5 py-4 font-display font-semibold text-white shadow-glow transition active:scale-[0.99]"
           >
             <span className="flex items-center gap-3">
               <FiPhone className="h-5 w-5" aria-hidden="true" />
@@ -109,13 +109,14 @@ function Welcome() {
           </Link>
 
           <GoogleOption
+            className="welcome-action"
             onCredential={handleGoogle}
             onUnavailable={() => setError(t("google.unavailable"))}
           />
 
           <Link
             to="/register"
-            className="flex w-full items-center justify-center gap-3 rounded-2xl border border-navy-200 px-5 py-3.5 font-display font-semibold text-navy-800 transition hover:bg-navy-50"
+            className="welcome-action flex w-full items-center justify-center gap-3 rounded-2xl border border-navy-200 px-5 py-3.5 font-display font-semibold text-navy-800 transition hover:bg-navy-50"
           >
             <FiMail className="h-5 w-5" aria-hidden="true" />
             {t("welcome.createAccount")}
@@ -125,14 +126,14 @@ function Welcome() {
         {error && <p role="alert" className="mt-3 text-center text-sm text-red-600">{error}</p>}
         {busy && <p className="mt-3 text-center text-xs text-slate-500">{t("login.sending")}</p>}
 
-        <p className="mt-5 text-center text-xs text-slate-500">
+        <p className="welcome-partner mt-5 text-center text-xs text-slate-500">
           {t("welcome.partnerAsk")}{" "}
           <Link to="/register-worker" className="font-semibold text-navy-800 underline">
             {t("welcome.partnerLink")}
           </Link>
         </p>
 
-        <p className="mt-4 text-center text-[11px] leading-relaxed text-slate-400">
+        <p className="welcome-footnote mt-4 text-center text-[11px] leading-relaxed text-slate-400">
           {t("welcome.termsPrefix")}{" "}
           <Link to="/terms" className="underline">
             {t("common.terms")}

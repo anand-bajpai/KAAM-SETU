@@ -93,3 +93,34 @@
     @apply rounded-3xl border border-navy-100 bg-white shadow-soft transition-all duration-300;
   }
 }
+
+/* Welcome screen on short phones (iPhone SE 375x667 and similar): everything fits
+   without scrolling. Only the welcome page opts in with .welcome-compact. */
+@media (max-height: 720px) {
+  .welcome-compact .welcome-start-sub { display: none; }
+  .welcome-compact .welcome-title { font-size: 1.5rem; line-height: 1.15; }
+  .welcome-compact .welcome-chips li { padding-top: 0.2rem; padding-bottom: 0.2rem; }
+  .welcome-compact .welcome-action { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+  .welcome-compact .welcome-sheet { padding-top: 1.25rem; }
+  .welcome-compact .welcome-footnote { font-size: 10px; line-height: 1.35; margin-top: 0.75rem; }
+}
+
+/* Very short phones (320x568, 360x640): the hero description is shown on taller screens only. */
+@media (max-height: 640px) {
+  .welcome-compact .welcome-sub { display: none; }
+  .welcome-compact .welcome-chips { margin-top: 0.75rem; }
+}
+
+/* Smallest phones (320x568): tighten the remaining spacing. */
+@media (max-height: 600px) {
+  .welcome-compact .welcome-hero { padding-top: 1rem; padding-bottom: 1rem; }
+  .welcome-compact .welcome-grid { margin-top: 1rem; }
+  .welcome-compact .welcome-action { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+}
+
+/* Compact welcome: keep a small gap under the "Get started" heading now that its
+   subtitle is hidden, and take the same space back from the partner line. */
+@media (max-height: 720px) {
+  .welcome-compact .welcome-sheet h2 { margin-bottom: 0.625rem; }
+  .welcome-compact .welcome-partner { margin-top: 0.5rem; }
+}
