@@ -1,6 +1,7 @@
 import {
   FiAlertCircle,
   FiCalendar,
+  FiCamera,
   FiGrid,
   FiLayers,
   FiPieChart,
@@ -72,6 +73,7 @@ function AdminDashboard() {
       ),
     },
     { id: "complaints", label: "Complaints", icon: FiAlertCircle, to: "/admin/complaints" },
+    { id: "work-posts", label: "Work posts", icon: FiCamera, to: "/admin/work-posts" },
     {
       id: "financial",
       label: "Finance",

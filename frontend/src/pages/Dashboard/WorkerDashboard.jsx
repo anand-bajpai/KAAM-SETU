@@ -7,7 +7,8 @@ import { SOCKET_EVENTS } from "../../constants/socketEvents";
 import AdminPanelLayout from "../../layouts/AdminPanelLayout";
 import WorkerOverview from "../../components/dashboard/WorkerOverview";
 import { Panel, Tabs } from "../../components/dashboard/ui";
-import { FiGrid, FiBriefcase, FiDollarSign, FiUser, FiZap } from "react-icons/fi";
+import { FiGrid, FiBriefcase, FiDollarSign, FiUser, FiZap, FiCamera } from "react-icons/fi";
+import WorkerWorkSection from "../../components/dashboard/work/WorkerWorkSection";
 import WorkerProfileHub from "../../components/dashboard/WorkerProfileHub";
 import WorkerJobsPanel from "../../components/dashboard/WorkerJobsPanel";
 import WorkerEarningsHistory from "../../components/dashboard/WorkerEarningsHistory";
@@ -135,6 +136,17 @@ function WorkerDashboard() {
             onAccept={quick.accept}
             onDecline={quick.decline}
           />
+        </Panel>
+      ),
+    },
+    {
+      id: "work",
+      label: "My work",
+      icon: FiCamera,
+      description: "Show customers photos and short videos of finished jobs.",
+      render: () => (
+        <Panel>
+          <WorkerWorkSection />
         </Panel>
       ),
     },

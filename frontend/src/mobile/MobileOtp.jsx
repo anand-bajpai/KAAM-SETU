@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { FiArrowLeft } from "react-icons/fi";
 import { useAuth } from "../context/AuthContext";
 import * as authService from "../services/authService";
-import { homeForRole } from "./mobileRoutes";
+import { returnPathAfterLogin } from "./mobileRoutes";
 import { useI18n } from "./i18n/useI18n";
 
 const CODE_LENGTH = 6;
@@ -50,7 +50,8 @@ function MobileOtp() {
     setVerifying(true);
     try {
       const user = await loginWithOtp(challengeId, value);
-      navigate(from?.pathname || homeForRole(user.role), { replace: true, state: from?.state });
+      const target = returnPathAfterLogin(from, user.role);
+      navigate(target, { replace: true, state: target === from?.pathname ? from?.state : undefined });
     } catch (err) {
       const attemptsLeft = err?.response?.data?.attemptsLeft;
       setError(attemptsLeft !== undefined ? t("otp.wrongAttempts", { count: attemptsLeft }) : err?.response?.data?.message || t("otp.failed"));

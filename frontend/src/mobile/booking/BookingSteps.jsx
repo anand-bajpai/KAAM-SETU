@@ -237,22 +237,30 @@ export function ScheduleStep({ form, errors, onChange, pros, onLoadPros, workerI
               const picked = workerId === id;
               return (
                 <li key={id}>
-                  <label className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-sm transition ${picked ? "border-orange-500 bg-orange-50" : "border-slate-200 hover:border-slate-300"}`}>
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium text-navy-800">{w.name}</span>
-                      <span className="block text-xs text-slate-500">
-                        {w.reviewCount > 0 ? `★ ${Number(w.rating).toFixed(1)} · ` : `${t("detail.newOnKaamSetu")} · `}
-                        {t(w.completedJobs === 1 ? "jobs.one" : "jobs.other", { count: w.completedJobs || 0 })}
+                  <div className="flex items-stretch gap-2">
+                    <label className={`flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-sm transition ${picked ? "border-orange-500 bg-orange-50" : "border-slate-200 hover:border-slate-300"}`}>
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-navy-800">{w.name}</span>
+                        <span className="block text-xs text-slate-500">
+                          {w.reviewCount > 0 ? `★ ${Number(w.rating).toFixed(1)} · ` : `${t("detail.newOnKaamSetu")} · `}
+                          {t(w.completedJobs === 1 ? "jobs.one" : "jobs.other", { count: w.completedJobs || 0 })}
+                        </span>
                       </span>
-                    </span>
-                    <input
-                      type="radio"
-                      name="worker"
-                      checked={picked}
-                      onChange={() => onPickWorker(id)}
-                      className="h-4 w-4 accent-orange-500"
-                    />
-                  </label>
+                      <input
+                        type="radio"
+                        name="worker"
+                        checked={picked}
+                        onChange={() => onPickWorker(id)}
+                        className="h-4 w-4 accent-orange-500"
+                      />
+                    </label>
+                    <Link
+                      to={`/app/workers/${id}`}
+                      className="flex shrink-0 items-center rounded-xl border border-slate-200 px-3 text-xs font-semibold text-navy-800"
+                    >
+                      {t("work.seeWork")}
+                    </Link>
+                  </div>
                 </li>
               );
             })}

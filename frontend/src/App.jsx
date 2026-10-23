@@ -1,5 +1,5 @@
 import { lazy } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 import MainLayout from "./layouts/MainLayout";
 import Home from "./pages/Home/Home";
@@ -54,17 +54,10 @@ const MobileServiceDetail = lazy(() => import("./mobile/MobileServiceDetail"));
 const MobileBookings = lazy(() => import("./mobile/MobileBookings"));
 const MobileWallet = lazy(() => import("./mobile/MobileWallet"));
 const MobileProfile = lazy(() => import("./mobile/MobileProfile"));
-
-/**
- * On phones a customer's home is the mobile app, so the desktop customer
- * dashboard is never shown there. Every old link to it (login, register,
- * booking CTAs, the desktop menu) lands here and is sent to the mobile app.
- * A "#bookings" link opens the mobile Bookings tab.
- */
-function PhoneRedirect({ to, hashTo = {} }) {
-  const { hash } = useLocation();
-  return <Navigate to={hashTo[hash] || to} replace />;
-}
+const MobileEditProfile = lazy(() => import("./mobile/MobileEditProfile"));
+const MobileWorkerWork = lazy(() => import("./mobile/MobileWorkerWork"));
+const AdminWorkPosts = lazy(() => import("./pages/Dashboard/AdminWorkPosts"));
+import CustomerMobileRedirect from "./components/auth/CustomerMobileRedirect";
 
 function App() {
   const isMobile = useIsMobile();
@@ -102,26 +95,42 @@ function App() {
               <Route path="/app/bookings" element={mobileOnly(<MobileBookings />)} />
               <Route path="/app/wallet" element={mobileOnly(<MobileWallet />)} />
               <Route path="/app/profile" element={mobileOnly(<MobileProfile />)} />
+              <Route path="/app/workers/:workerId" element={mobileOnly(<MobileWorkerWork />)} />
+              <Route
+                path="/app/profile/edit"
+                element={mobileOnly(
+                  <ProtectedRoute roles={["user"]}>
+                    <MobileEditProfile />
+                  </ProtectedRoute>,
+                  "/account/profile"
+                )}
+              />
               <Route path="/unauthorized" element={<Unauthorized />} />
 
               {/* PHASE 10B — email verification / password reset */}
               <Route path="/verify-email" element={<VerifyEmail />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/reset-password" element={<ResetPassword />} />
+              {/* Phones: a customer's password and profile screens are the app's own
+                  (/app/profile), not these web pages. Workers keep theirs. */}
               <Route
                 path="/account/change-password"
                 element={
-                  <ProtectedRoute>
-                    <ChangePassword />
-                  </ProtectedRoute>
+                  <CustomerMobileRedirect to="/app/profile">
+                    <ProtectedRoute>
+                      <ChangePassword />
+                    </ProtectedRoute>
+                  </CustomerMobileRedirect>
                 }
               />
               <Route
                 path="/account/profile"
                 element={
-                  <ProtectedRoute>
-                    <Profile />
-                  </ProtectedRoute>
+                  <CustomerMobileRedirect to="/app/profile/edit">
+                    <ProtectedRoute>
+                      <Profile />
+                    </ProtectedRoute>
+                  </CustomerMobileRedirect>
                 }
               />
               <Route
@@ -141,16 +150,17 @@ function App() {
 
               {/* Role-based dashboards — backend authorization remains the
                   source of truth; these guards are a UX convenience only. */}
+              {/* The web customer dashboard is not part of the phone app: phones go to Home. */}
               <Route
                 path="/user/dashboard"
                 element={
-                  <ProtectedRoute roles={["user"]}>
-                    {isMobile ? (
-                      <PhoneRedirect to="/app" hashTo={{ "#bookings": "/app/bookings" }} />
-                    ) : (
+                  isMobile ? (
+                    <Navigate to="/app" replace />
+                  ) : (
+                    <ProtectedRoute roles={["user"]}>
                       <UserDashboard />
-                    )}
-                  </ProtectedRoute>
+                    </ProtectedRoute>
+                  )
                 }
               />
               <Route
@@ -226,6 +236,14 @@ function App() {
                 element={
                   <ProtectedRoute roles={["user", "worker", "admin", "super_admin"]}>
                     <ComplaintDetails />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/work-posts"
+                element={
+                  <ProtectedRoute roles={["admin", "super_admin"]}>
+                    <AdminWorkPosts />
                   </ProtectedRoute>
                 }
               />

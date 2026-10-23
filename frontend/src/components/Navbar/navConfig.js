@@ -1,4 +1,4 @@
-import { FiUser, FiSettings, FiShield, FiHelpCircle, FiLock } from "react-icons/fi";
+import { FiUser, FiSettings, FiShield, FiHelpCircle, FiLock, FiCamera } from "react-icons/fi";
 import { NAV_LINKS } from "../../constants";
 
 /**
@@ -72,6 +72,7 @@ export const MORE_LINKS = [
 export const WORKER_MOBILE_MENU = [
   { label: "Profile", href: "/worker/dashboard#profile", icon: FiUser },
   { label: "Settings", href: "/account/settings", icon: FiSettings },
+  { label: "My work", href: "/worker/dashboard#work", icon: FiCamera },
   { label: "Verify documents", href: "/worker/verification", icon: FiShield },
   { label: "Help", href: "/complaints", icon: FiHelpCircle },
   { label: "Change password", href: "/account/change-password", icon: FiLock },

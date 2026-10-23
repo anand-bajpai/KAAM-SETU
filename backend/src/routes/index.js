@@ -18,6 +18,7 @@ import adminComplaintRoutes from "./adminComplaint.routes.js";
 import dashboardRoutes from "./dashboard.routes.js";
 import adminAuditLogRoutes from "./adminAuditLog.routes.js";
 import healthRoutes from "./healthRoutes.js";
+import workPostRoutes from "./workPost.routes.js";
 
 const router = Router();
 
@@ -28,6 +29,7 @@ const router = Router();
  *
  *   import workerRoutes from "./worker.routes.js";
  *   router.use("/workers", workerRoutes);
+router.use("/work-posts", workPostRoutes);
  */
 router.get("/", (req, res) => {
   res.status(200).json({
