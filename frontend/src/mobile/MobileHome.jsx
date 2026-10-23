@@ -49,7 +49,7 @@ function MobileHome() {
   const openBooking = (state) => navigate("/app/book", { state });
   const addCategory = (item) => openBooking(bookingRouteState({ categorySlug: item.slug, city }));
   // "Get instant service" asks for today; the pro confirms the visit, so nothing here promises an arrival time.
-  const requestToday = () => openBooking({ presetDate: businessNow().date, presetCity: city });
+  const requestToday = () => openBooking({ presetDate: businessNow().date, presetCity: city, presetQuickJob: true });
   const scheduleLater = () => openBooking({ presetCity: city });
 
   const locationTitle = location

@@ -71,7 +71,11 @@ function Navbar() {
                 className="h-11 w-auto shrink-0 sm:h-12"
               />
               <span className="flex flex-col leading-none">
-                <span className="text-[1.65rem] sm:text-[1.85rem]">
+                {/* Phones: the worker app is titled "Partner" beside the logo. */}
+                {isWorker && (
+                  <span className="font-display text-[1.45rem] font-extrabold text-navy-800 sm:hidden">Partner</span>
+                )}
+                <span className={cn("text-[1.65rem] sm:text-[1.85rem]", isWorker && "hidden sm:block")}>
                   <span className="text-navy-800">Kaam</span>
                   <span className="text-orange-500">Setu</span>
                 </span>
@@ -80,13 +84,14 @@ function Navbar() {
                   हर काम के लिए, सही इंसान से जुड़ें
                   <span className="h-px w-3 bg-navy-300" aria-hidden="true" />
                 </span>
+                {/* Phones: location sits under the brand block, not beside it. */}
+                {isWorker && (
+                  <span className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-navy-600 sm:hidden">
+                    <FiMapPin className="shrink-0" aria-hidden="true" />
+                    <span className="truncate">{user?.workerProfile?.city || "Location not set"}</span>
+                  </span>
+                )}
               </span>
-              {isWorker && (
-                <span className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-navy-600 sm:hidden">
-                  <FiMapPin className="shrink-0" aria-hidden="true" />
-                  <span className="truncate">{user?.workerProfile?.city || "Location not set"}</span>
-                </span>
-              )}
             </>
           );
           const logoClass = "flex shrink-0 items-center gap-2 font-display font-extrabold text-navy-800";

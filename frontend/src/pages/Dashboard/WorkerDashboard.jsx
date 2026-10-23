@@ -7,12 +7,15 @@ import { SOCKET_EVENTS } from "../../constants/socketEvents";
 import AdminPanelLayout from "../../layouts/AdminPanelLayout";
 import WorkerOverview from "../../components/dashboard/WorkerOverview";
 import { Panel, Tabs } from "../../components/dashboard/ui";
-import { FiGrid, FiBriefcase, FiDollarSign, FiUser } from "react-icons/fi";
+import { FiGrid, FiBriefcase, FiDollarSign, FiUser, FiZap } from "react-icons/fi";
 import WorkerProfileHub from "../../components/dashboard/WorkerProfileHub";
 import WorkerJobsPanel from "../../components/dashboard/WorkerJobsPanel";
 import WorkerEarningsHistory from "../../components/dashboard/WorkerEarningsHistory";
 import WorkerBalanceCard from "../../components/dashboard/WorkerBalanceCard";
 import WorkerBottomNav from "../../components/dashboard/WorkerBottomNav";
+import { useQuickJobs } from "../../components/dashboard/quickJobs/useQuickJobs";
+import QuickJobAlert from "../../components/dashboard/quickJobs/QuickJobAlert";
+import WorkerQuickJobs from "../../components/dashboard/quickJobs/WorkerQuickJobs";
 
 const STATUS_COPY = {
   pending: {
@@ -98,6 +101,8 @@ function WorkerDashboard() {
     }
   };
 
+  const quick = useQuickJobs();
+
   const sections = [
     {
       id: "overview",
@@ -114,6 +119,23 @@ function WorkerDashboard() {
           error={error}
           onToggle={toggleAvailability}
         />
+      ),
+    },
+    {
+      id: "quick",
+      label: "Quick jobs",
+      icon: FiZap,
+      description: "Instant requests from customers. Accept while they are waiting for you.",
+      render: () => (
+        <Panel>
+          <WorkerQuickJobs
+            bookings={quick.bookings}
+            loading={quick.loading}
+            error={quick.error}
+            onAccept={quick.accept}
+            onDecline={quick.decline}
+          />
+        </Panel>
       ),
     },
     {
@@ -149,7 +171,15 @@ function WorkerDashboard() {
       <div className="pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
         <AdminPanelLayout sections={sections} mobileTabs={false} />
       </div>
-      <WorkerBottomNav />
+      <WorkerBottomNav quickCount={quick.pendingCount} />
+      {quick.ringing && (
+        <QuickJobAlert
+          job={quick.ringing}
+          onAccept={quick.accept}
+          onDecline={quick.decline}
+          onDismiss={quick.dismissRinging}
+        />
+      )}
     </>
   );
 }

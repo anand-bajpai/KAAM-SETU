@@ -245,7 +245,9 @@ function BookingFlow() {
         const { user: saved } = await authService.updateProfile({ name, email });
         setUser(saved);
       }
-      const { booking } = await bookingService.createBooking(buildBookingPayload(form, workerId));
+      const { booking } = await bookingService.createBooking(
+        buildBookingPayload(form, workerId, { quickJob: Boolean(routeState.presetQuickJob) })
+      );
       clearBookingDraft(sessionStore());
       setCreated(booking);
       // The confirmation replaces the form, so Back must not return to the steps.

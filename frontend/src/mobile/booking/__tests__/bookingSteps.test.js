@@ -137,3 +137,13 @@ test("address step needs the customer's name and a valid email before booking", 
   assert.ok(missingEmail.email, "empty email is rejected");
   assert.deepEqual(validateStep("address", VALID, TODAY), {}, "a complete address step is valid");
 });
+
+test("an instant-service request is marked as a quick job; an ordinary booking is not", async () => {
+  const { buildBookingPayload } = await import("../bookingSteps.js");
+  const form = { category: "ac-repair", description: " AC not cooling ", address: "B-12", city: "Noida", scheduledDate: "2026-10-23", scheduledTime: "" };
+  const quick = buildBookingPayload(form, "", { quickJob: true });
+  assert.equal(quick.quickJob, true);
+  assert.equal(quick.description, "AC not cooling");
+  const ordinary = buildBookingPayload(form, "");
+  assert.equal("quickJob" in ordinary, false);
+});

@@ -922,3 +922,71 @@ test("createBooking: a customer without a name or email is asked to add them, an
   assert.match(res.body.message, /name and email/);
   assert.equal(created, false);
 });
+
+test("createBooking: a quick job is stored with an offer deadline about five minutes out", async (t) => {
+  mockNoOpenBooking(t);
+  mockCategories(t);
+  silenceNotifications(t);
+  t.mock.method(User, "find", () => queryResolving([fakeWorker({ _id: "bestWorker" })]));
+  const createMock = t.mock.method(Booking, "create", async (doc) => fakeBooking(doc));
+
+  const before = Date.now();
+  const req = {
+    user: fakeUser(),
+    body: { category: "electrician", description: "Fan not working", address: "123 Main St", city: "Noida", scheduledDate: "2099-01-01", quickJob: true },
+  };
+  const res = mockRes();
+  await createBooking(req, res, mockNext());
+
+  assert.equal(res.statusCode, 201);
+  const stored = createMock.mock.calls[0].arguments[0];
+  assert.equal(stored.quickJob, true);
+  const expiresInMs = stored.quickJobExpiresAt.getTime() - before;
+  assert.ok(expiresInMs > 4 * 60 * 1000 && expiresInMs <= 5 * 60 * 1000 + 1000, `expires in ${expiresInMs}ms`);
+  await flushPromises();
+});
+
+test("createBooking: an ordinary booking carries no quick-job fields", async (t) => {
+  mockNoOpenBooking(t);
+  mockCategories(t);
+  silenceNotifications(t);
+  t.mock.method(User, "find", () => queryResolving([fakeWorker({ _id: "bestWorker" })]));
+  const createMock = t.mock.method(Booking, "create", async (doc) => fakeBooking(doc));
+
+  const req = {
+    user: fakeUser(),
+    body: { category: "electrician", description: "Fan not working", address: "123 Main St", city: "Noida", scheduledDate: "2099-01-01" },
+  };
+  const res = mockRes();
+  await createBooking(req, res, mockNext());
+
+  assert.equal(res.statusCode, 201);
+  const stored = createMock.mock.calls[0].arguments[0];
+  assert.equal("quickJob" in stored, false);
+  assert.equal("quickJobExpiresAt" in stored, false);
+  await flushPromises();
+});
+
+test("acceptBooking: a quick job whose offer has expired is refused with 410 and not written", async (t) => {
+  t.mock.method(Booking, "findById", async () =>
+    fakeBooking({
+      worker: "worker1",
+      status: "pending",
+      quickJob: true,
+      quickJobExpiresAt: new Date(Date.now() - 1000),
+    })
+  );
+  let wrote = false;
+  t.mock.method(Booking, "findOneAndUpdate", async () => {
+    wrote = true;
+    return null;
+  });
+
+  const req = { params: { id: "booking1" }, user: fakeWorker() };
+  const res = mockRes();
+  await acceptBooking(req, res, mockNext());
+
+  assert.equal(res.statusCode, 410);
+  assert.match(res.body.message, /expired/);
+  assert.equal(wrote, false);
+});

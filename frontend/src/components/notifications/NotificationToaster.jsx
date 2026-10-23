@@ -19,6 +19,8 @@ function NotificationToaster() {
     if (!socket) return undefined;
 
     const handleIncoming = (payload) => {
+      // A quick job rings its own full-screen alert; a toast underneath would only cover its buttons.
+      if (payload?.quickJob) return;
       const toastId = payload.notificationId || `${Date.now()}-${Math.random()}`;
       setToasts((prev) => [...prev, { id: toastId, title: payload.title, message: payload.message }]);
 

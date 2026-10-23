@@ -40,6 +40,13 @@ function notifyBookingEvent(payload) {
   });
 }
 
+/** How long a quick job stays open for a worker to accept (minutes). */
+const QUICK_JOB_OFFER_MINUTES = Number(process.env.QUICK_JOB_OFFER_MINUTES) || 5;
+
+export function isQuickJobOfferExpired(booking, now = new Date()) {
+  return Boolean(booking.quickJob && booking.quickJobExpiresAt && new Date(booking.quickJobExpiresAt) <= now);
+}
+
 /**
  * ============================================================
  * WORKER ELIGIBILITY / MATCHING
@@ -243,6 +250,7 @@ export async function createBooking(req, res, next) {
     const { workerId, description, address, city, scheduledDate, scheduledTime } = req.body;
     let category = req.body.category;
     const scheduledForRaw = req.body.scheduledFor;
+    const quickJob = req.body.quickJob === true;
 
     if (!category || !description || !address || !city || !(scheduledDate || scheduledForRaw)) {
       return res.status(400).json({
@@ -341,6 +349,9 @@ export async function createBooking(req, res, next) {
       address,
       city,
       scheduledFor,
+      ...(quickJob
+        ? { quickJob: true, quickJobExpiresAt: new Date(Date.now() + QUICK_JOB_OFFER_MINUTES * 60 * 1000) }
+        : {}),
     });
 
     // Real-time notification AFTER the DB write succeeded — never before.
@@ -361,6 +372,11 @@ export async function createBooking(req, res, next) {
         address: booking.address,
         scheduledDate: bookingSchedule.scheduledDate,
         scheduledTime: bookingSchedule.scheduledTime,
+        // Quick jobs also carry the customer's note and the offer deadline, so
+        // the worker can judge the job from the ring alert alone.
+        ...(booking.quickJob
+          ? { quickJob: true, quickJobExpiresAt: booking.quickJobExpiresAt, description: booking.description }
+          : {}),
       },
     });
 
@@ -623,6 +639,10 @@ export async function acceptBooking(req, res, next) {
 
     if (booking.status !== "pending") {
       return res.status(400).json({ success: false, message: `Cannot accept a booking in '${booking.status}' state` });
+    }
+
+    if (isQuickJobOfferExpired(booking)) {
+      return res.status(410).json({ success: false, message: "This quick job request has expired" });
     }
 
     if (req.user.role === "worker" && req.user.workerProfile?.verificationStatus !== "approved") {

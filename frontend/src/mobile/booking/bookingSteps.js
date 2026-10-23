@@ -125,7 +125,7 @@ export function selectionPrice({ services = [], categorySlug = "", serviceName =
 }
 
 /** Request body for POST /bookings. Mirrors the fields the backend already accepts. */
-export function buildBookingPayload(form, workerId = "") {
+export function buildBookingPayload(form, workerId = "", options = {}) {
   const payload = {
     category: form.category,
     description: form.description.trim(),
@@ -135,5 +135,7 @@ export function buildBookingPayload(form, workerId = "") {
     scheduledTime: form.scheduledTime || undefined,
   };
   if (workerId) payload.workerId = workerId;
+  // "Get instant service" requests are quick jobs: workers get a ring alert for them.
+  if (options.quickJob) payload.quickJob = true;
   return payload;
 }

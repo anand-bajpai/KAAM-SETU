@@ -50,6 +50,12 @@ const bookingSchema = new mongoose.Schema(
     // Free-text reason, filled in when a worker rejects or a user cancels.
     statusReason: { type: String, trim: true },
 
+    // Quick job: the customer used "Get instant service". The assigned worker
+    // gets a ring alert, and the request can be accepted only until
+    // quickJobExpiresAt. Ordinary bookings leave both fields unset.
+    quickJob: { type: Boolean, default: false },
+    quickJobExpiresAt: { type: Date, default: undefined },
+
     completedAt: { type: Date },
 
     // ------------------------------------------------------------
