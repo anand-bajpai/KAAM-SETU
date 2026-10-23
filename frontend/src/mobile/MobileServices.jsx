@@ -70,7 +70,7 @@ function MobileServices() {
         {catalog.status === "error" && (
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             <span>{t("common.pricesFailed")}</span>
-            <button type="button" onClick={catalog.retry} className="inline-flex items-center gap-1 font-semibold underline">
+            <button type="button" onClick={catalog.retry} className="inline-flex min-h-[44px] items-center gap-1 font-semibold underline">
               <FiRefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> {t("common.retry")}
             </button>
           </div>
@@ -95,7 +95,7 @@ function MobileServices() {
                 <h2 id={`services-${s.id}`} className="font-display text-sm font-bold text-navy-800">
                   {s.title}
                 </h2>
-                <Link to={`/app/services?section=${s.id}`} className="text-xs font-semibold text-orange-600">
+                <Link to={`/app/services?section=${s.id}`} className="inline-flex min-h-[44px] items-center text-xs font-semibold text-orange-600">
                   {t("common.seeAll")}
                 </Link>
               </div>

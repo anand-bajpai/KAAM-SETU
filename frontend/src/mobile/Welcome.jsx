@@ -29,7 +29,7 @@ function Welcome() {
           <button
             type="button"
             onClick={() => navigate(CUSTOMER_HOME, { replace: true })}
-            className="rounded-full bg-white/15 px-4 py-1.5 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25"
+            className="inline-flex min-h-[44px] items-center rounded-full bg-white/15 px-4 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25"
           >
             {t("welcome.skip")}
           </button>
@@ -98,20 +98,13 @@ function Welcome() {
 
         {error && <p role="alert" className="mt-3 text-center text-sm text-red-600">{error}</p>}
 
-        <p className="welcome-partner mt-5 text-center text-xs text-slate-500">
-          {t("welcome.partnerAsk")}{" "}
-          <Link to="/register-worker" className="font-semibold text-navy-800 underline">
-            {t("welcome.partnerLink")}
-          </Link>
-        </p>
-
         <p className="welcome-footnote mt-4 text-center text-[11px] leading-relaxed text-slate-400">
           {t("welcome.termsPrefix")}{" "}
-          <Link to="/terms" className="underline">
+          <Link to="/terms" className="inline-block py-2 underline">
             {t("common.terms")}
           </Link>{" "}
           {t("welcome.termsAnd")}{" "}
-          <Link to="/privacy" className="underline">
+          <Link to="/privacy" className="inline-block py-2 underline">
             {t("common.privacy")}
           </Link>
           {t("welcome.termsSuffix")}

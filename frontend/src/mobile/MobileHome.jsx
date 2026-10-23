@@ -157,7 +157,7 @@ function MobileHome() {
                 <button
                   type="button"
                   onClick={catalog.retry}
-                  className="inline-flex items-center gap-1 font-semibold text-amber-900 underline"
+                  className="inline-flex min-h-[44px] items-center gap-1 font-semibold text-amber-900 underline"
                 >
                   <FiRefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> {t("common.retry")}
                 </button>
@@ -246,7 +246,7 @@ function SearchResults({ results, loading, failed, onRetry, onAddCategory, onAdd
       {failed && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <span>{t("home.someFailed")}</span>
-          <button type="button" onClick={onRetry} className="font-semibold underline">
+          <button type="button" onClick={onRetry} className="inline-flex min-h-[44px] items-center font-semibold underline">
             {t("common.retry")}
           </button>
         </div>

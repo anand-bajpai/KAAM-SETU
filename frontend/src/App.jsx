@@ -49,6 +49,7 @@ const LanguageScreen = lazy(() => import("./mobile/LanguageScreen"));
 const RoleChoice = lazy(() => import("./mobile/RoleChoice"));
 const GoogleCallback = lazy(() => import("./mobile/GoogleCallback"));
 const LocationSetup = lazy(() => import("./mobile/LocationSetup"));
+const MobileStaffLogin = lazy(() => import("./mobile/MobileStaffLogin"));
 const MobileOtp = lazy(() => import("./mobile/MobileOtp"));
 const MobileHome = lazy(() => import("./mobile/MobileHome"));
 const MobileBook = lazy(() => import("./mobile/MobileBook"));
@@ -92,6 +93,8 @@ function App() {
               <Route path="/language" element={mobileOnly(<LanguageScreen />, "/login")} />
               <Route path="/otp" element={mobileOnly(<MobileOtp />, "/login")} />
               <Route path="/role" element={mobileOnly(<RoleChoice />, "/login")} />
+              {/* Staff sign in with email and password. Phones only; desktop keeps /login. */}
+              <Route path="/staff-login" element={mobileOnly(<MobileStaffLogin />, "/login")} />
               <Route path="/welcome" element={mobileOnly(<Welcome />, "/login")} />
               {/* Google sends the person back here. Not limited to phones, so the return always lands. */}
               <Route path="/google-callback" element={<GoogleCallback />} />

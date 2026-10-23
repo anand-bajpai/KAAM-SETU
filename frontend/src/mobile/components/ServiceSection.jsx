@@ -24,7 +24,7 @@ function ServiceSection({ section, onAdd }) {
         </div>
         <Link
           to={`/app/services?section=${section.id}`}
-          className="shrink-0 pt-1 text-sm font-semibold text-orange-600"
+          className="inline-flex min-h-[44px] shrink-0 items-center text-sm font-semibold text-orange-600"
           aria-label={t("common.seeAllAria", { title: section.title })}
         >
           {t("common.seeAll")}

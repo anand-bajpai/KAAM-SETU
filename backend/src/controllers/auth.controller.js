@@ -904,7 +904,7 @@ async function resolveGoogleAccount({ req, email, googleId, displayName }) {
     if (user) {
       if (user.role === "admin" || user.role === "super_admin") {
         auditLoginAttempt(req, { user, success: false, reason: "google_not_allowed_for_staff", normalizedEmail: email });
-        return { error: { status: 403, message: "Staff accounts must log in with email and password." } };
+        return { error: { status: 403, code: "STAFF_ACCOUNT", message: "Staff accounts must log in with email and password." } };
       }
 
       if (!user.isActive) {
@@ -1012,7 +1012,7 @@ export const googleAuth = async (req, res, next) => {
       displayName: payload.name,
     });
     if (result.error) {
-      return res.status(result.error.status).json({ success: false, message: result.error.message });
+      return res.status(result.error.status).json({ success: false, message: result.error.message, code: result.error.code });
     }
     const { user, created } = result;
 
@@ -2359,7 +2359,7 @@ export const requestGoogleOtp = async (req, res, next) => {
     const email = normalizeEmail(payload.email);
     const staff = await User.findOne({ email, role: { $in: ["admin", "super_admin"] } }).select("_id").lean();
     if (staff) {
-      return res.status(403).json({ success: false, message: "Staff accounts must log in with email and password." });
+      return res.status(403).json({ success: false, code: "STAFF_ACCOUNT", message: "Staff accounts must log in with email and password." });
     }
 
     const wait = await resendWait("google", email);
@@ -2414,7 +2414,7 @@ async function resolvePhoneAccount({ req, phone }) {
   if (user) {
     if (user.role === "admin" || user.role === "super_admin") {
       auditLoginAttempt(req, { user, success: false, reason: "otp_not_allowed_for_staff", normalizedEmail: phone });
-      return { error: { status: 403, message: "Staff accounts must log in with email and password." } };
+      return { error: { status: 403, code: "STAFF_ACCOUNT", message: "Staff accounts must log in with email and password." } };
     }
     if (!user.isActive) {
       auditLoginAttempt(req, { user, success: false, reason: "account_deactivated", normalizedEmail: phone });
@@ -2491,7 +2491,7 @@ export const verifyLoginOtp = async (req, res, next) => {
       });
     }
     if (account.error) {
-      return res.status(account.error.status).json({ success: false, message: account.error.message });
+      return res.status(account.error.status).json({ success: false, message: account.error.message, code: account.error.code });
     }
 
     const { user, created } = account;

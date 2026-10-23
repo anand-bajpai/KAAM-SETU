@@ -17,6 +17,7 @@ const MOBILE_FLOW_EXACT = [
   "/otp",
   "/google-callback",
   "/location-setup",
+  "/staff-login",
 ];
 
 export function isMobileFlowPath(pathname = "") {

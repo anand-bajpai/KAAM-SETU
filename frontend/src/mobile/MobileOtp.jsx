@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FiArrowLeft } from "react-icons/fi";
 import { useAuth } from "../context/AuthContext";
 import { useUserLocation } from "../context/LocationContext";
@@ -31,6 +31,7 @@ function MobileOtp() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [verifying, setVerifying] = useState(false);
+  const [staffBlocked, setStaffBlocked] = useState(false);
   const [cooldown, setCooldown] = useState(state.resendInSeconds ?? DEFAULT_RESEND_SECONDS);
 
   // Opened without a code request (refresh, typed URL): start again.
@@ -62,6 +63,13 @@ function MobileOtp() {
       }
       navigate(target, { replace: true, state: targetState });
     } catch (err) {
+      if (err?.response?.data?.code === "STAFF_ACCOUNT") {
+        setStaffBlocked(true);
+        setError(t(state.kind === "google" ? "staff.googleBlocked" : "staff.phoneBlocked"));
+        setCode("");
+        setVerifying(false);
+        return;
+      }
       const attemptsLeft = err?.response?.data?.attemptsLeft;
       setError(attemptsLeft !== undefined ? t("otp.wrongAttempts", { count: attemptsLeft }) : err?.response?.data?.message || t("otp.failed"));
       setCode("");
@@ -128,6 +136,11 @@ function MobileOtp() {
         />
 
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        {staffBlocked && (
+          <Link to="/staff-login" className="text-sm font-semibold text-navy-800 underline">
+            {t("staff.link")}
+          </Link>
+        )}
         {notice && !error && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
 
         <button

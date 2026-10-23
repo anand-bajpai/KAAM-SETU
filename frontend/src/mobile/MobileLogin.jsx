@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FiArrowLeft } from "react-icons/fi";
 import * as authService from "../services/authService";
 import GoogleOption from "./GoogleOption";
@@ -20,6 +20,7 @@ function MobileLogin() {
   const [digits, setDigits] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const [staffBlocked, setStaffBlocked] = useState(false);
 
   const phoneValid = /^[6-9]\d{9}$/.test(digits);
 
@@ -40,7 +41,12 @@ function MobileLogin() {
         },
       });
     } catch (err) {
-      setError(err?.response?.data?.message || t("login.sendFailed"));
+      if (err?.response?.status === 403) {
+        setError(t("staff.phoneBlocked"));
+        setStaffBlocked(true);
+      } else {
+        setError(err?.response?.data?.message || t("login.sendFailed"));
+      }
       setSending(false);
     }
   };
@@ -64,7 +70,7 @@ function MobileLogin() {
       </div>
 
       <form className="mt-8 space-y-4" onSubmit={sendCode}>
-        <div className="flex items-center gap-3 rounded-2xl border border-slate-300 px-4 py-3 focus-within:border-navy-600">
+        <label className="flex min-h-[48px] cursor-text items-center gap-3 rounded-2xl border border-slate-300 px-4 py-3 focus-within:border-navy-600">
           <span className="font-display font-semibold text-slate-700">+91</span>
           <input
             type="tel"
@@ -72,16 +78,24 @@ function MobileLogin() {
             autoComplete="tel-national"
             placeholder={t("login.phonePlaceholder")}
             value={digits}
-            onChange={(e) => setDigits(e.target.value.replace(/\D/g, "").slice(0, 10))}
+            onChange={(e) => {
+              setDigits(e.target.value.replace(/\D/g, "").slice(0, 10));
+              setStaffBlocked(false);
+            }}
             className="w-full bg-transparent text-lg font-semibold tracking-wide text-navy-800 outline-none placeholder:font-normal placeholder:text-slate-400"
             aria-label={t("login.phonePlaceholder")}
           />
-        </div>
+        </label>
 
         {error && (
           <p role="alert" className="text-sm text-red-600">
             {error}
           </p>
+        )}
+        {staffBlocked && (
+          <Link to="/staff-login" className="block text-sm font-semibold text-navy-800 underline">
+            {t("staff.link")}
+          </Link>
         )}
 
         <button

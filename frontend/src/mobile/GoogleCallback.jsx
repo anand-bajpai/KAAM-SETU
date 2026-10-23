@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import * as authService from "../services/authService";
 import { nonceMatches, parseGoogleFragment, takeGoogleReturn } from "./googleRedirect";
 import { useI18n } from "./i18n/useI18n";
@@ -21,6 +21,7 @@ function GoogleCallback() {
   const navigate = useNavigate();
   const { t } = useI18n();
   const [failure, setFailure] = useState("");
+  const [staffBlocked, setStaffBlocked] = useState(false);
   const started = useRef(false);
 
   useEffect(() => {
@@ -56,7 +57,14 @@ function GoogleCallback() {
           },
         });
       })
-      .catch((err) => setFailure(googleErrorText(err, t)));
+      .catch((err) => {
+        if (err?.response?.data?.code === "STAFF_ACCOUNT") {
+          setStaffBlocked(true);
+          setFailure(t("staff.googleBlocked"));
+        } else {
+          setFailure(googleErrorText(err, t));
+        }
+      });
   }, [navigate, t]);
 
   if (failure) {
@@ -65,10 +73,15 @@ function GoogleCallback() {
         <p role="alert" className="max-w-xs text-sm text-red-600">
           {failure}
         </p>
+        {staffBlocked && (
+          <Link to="/staff-login" className="mt-6 rounded-2xl bg-navy-800 px-6 py-3 font-display font-semibold text-white">
+            {t("staff.link")}
+          </Link>
+        )}
         <button
           type="button"
           onClick={() => navigate("/welcome", { replace: true })}
-          className="mt-6 rounded-2xl bg-orange-500 px-6 py-3 font-display font-semibold text-white shadow-glow"
+          className="mt-4 rounded-2xl bg-orange-500 px-6 py-3 font-display font-semibold text-white shadow-glow"
         >
           {t("google.backToLogin")}
         </button>

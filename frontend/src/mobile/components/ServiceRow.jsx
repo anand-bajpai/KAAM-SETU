@@ -22,7 +22,7 @@ function ServiceRow({ to, slug, title, subtitle = "", price = "", onAdd }) {
         type="button"
         onClick={onAdd}
         aria-label={t("card.addAria", { name: title })}
-        className="shrink-0 rounded-lg bg-orange-500 px-3.5 py-1.5 text-sm font-semibold text-white shadow-glow transition hover:bg-orange-600"
+        className="inline-flex min-h-[44px] shrink-0 items-center rounded-lg bg-orange-500 px-3.5 text-sm font-semibold text-white shadow-glow transition hover:bg-orange-600"
       >
         {t("card.add")}
       </button>

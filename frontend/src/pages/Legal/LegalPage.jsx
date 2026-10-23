@@ -37,7 +37,7 @@ function LegalPage({ page }) {
       </div>
 
       <div className="mt-10 border-t border-slate-200 pt-6 text-sm">
-        <Link to="/" className="font-medium text-slate-900 underline">
+        <Link to="/" className="inline-block py-2 font-medium text-slate-900 underline">
           Back to home
         </Link>
       </div>
