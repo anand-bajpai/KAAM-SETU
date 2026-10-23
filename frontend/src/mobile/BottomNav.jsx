@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { FiHome, FiGrid, FiClipboard, FiCreditCard, FiUser } from "react-icons/fi";
+import { FiHome, FiClipboard, FiCreditCard } from "react-icons/fi";
 import { useI18n } from "./i18n/useI18n";
 
 /**
@@ -9,10 +9,8 @@ import { useI18n } from "./i18n/useI18n";
 function tabs(t) {
   return [
     { to: "/app", label: t("nav.home"), icon: FiHome, end: true },
-    { to: "/app/services", label: t("nav.services"), icon: FiGrid },
     { to: "/app/bookings", label: t("nav.bookings"), icon: FiClipboard },
     { to: "/app/wallet", label: t("nav.payments"), icon: FiCreditCard },
-    { to: "/app/profile", label: t("nav.profile"), icon: FiUser },
   ];
 }
 
@@ -23,7 +21,7 @@ function BottomNav() {
       aria-label={t("nav.aria")}
       className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-[430px] border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className="grid grid-cols-5">
+      <ul className="grid grid-cols-3">
         {tabs(t).map(({ to, label, icon: Icon, end }) => (
           <li key={to} className="min-w-0">
             <NavLink

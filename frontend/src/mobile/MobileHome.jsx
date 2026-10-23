@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { FiUser, FiMapPin, FiChevronDown, FiShield, FiClock, FiMessageCircle, FiRefreshCw, FiSearch, FiZap, FiCalendar, FiCheckCircle } from "react-icons/fi";
+import { FiMapPin, FiChevronDown, FiShield, FiClock, FiMessageCircle, FiRefreshCw, FiSearch, FiZap, FiCalendar, FiCheckCircle } from "react-icons/fi";
 import MobileShell from "./MobileShell";
 import LocationSheet from "./LocationSheet";
 import SearchField from "./components/SearchField";
 import { CategoryGrid } from "./components/CategoryShortcut";
 import ServiceSection, { ServiceSectionSkeleton, SectionDivider } from "./components/ServiceSection";
 import ServiceRow from "./components/ServiceRow";
-import { useAuth } from "../context/AuthContext";
+import ProfileButton from "./ProfileButton";
 import { useUserLocation } from "../context/LocationContext";
 import { useLocalizedCategories } from "./catalog/useLocalizedCategories";
 import { useServiceCatalog } from "./catalog/useServiceCatalog";
@@ -32,7 +32,6 @@ import {
  * taps "Use current location" in the location sheet, and manual entry is always available.
  */
 function MobileHome() {
-  const { user } = useAuth();
   const { location, status } = useUserLocation();
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -60,7 +59,6 @@ function MobileHome() {
       : t("home.locationSet");
   const locationSub = location && location.city && location.city !== location.area ? location.city : "";
 
-  const initial = user?.name?.trim()?.[0]?.toUpperCase();
   const pricesFailed = catalog.status === "error";
 
   return (
@@ -86,14 +84,7 @@ function MobileHome() {
           </button>
 
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => navigate("/app/profile")}
-              aria-label={t("nav.profile")}
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-white font-display text-sm font-bold text-navy-800 shadow-soft"
-            >
-              {initial || <FiUser className="h-5 w-5" aria-hidden="true" />}
-            </button>
+            <ProfileButton variant="dark" />
           </div>
         </div>
 

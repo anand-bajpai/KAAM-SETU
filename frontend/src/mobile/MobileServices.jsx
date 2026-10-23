@@ -4,6 +4,7 @@ import { FiChevronLeft, FiRefreshCw } from "react-icons/fi";
 import MobileShell from "./MobileShell";
 import SearchField from "./components/SearchField";
 import { useI18n } from "./i18n/useI18n";
+import ProfileButton from "./ProfileButton";
 import ServiceRow from "./components/ServiceRow";
 import { useLocalizedCategories } from "./catalog/useLocalizedCategories";
 import { useServiceCatalog } from "./catalog/useServiceCatalog";
@@ -57,6 +58,7 @@ function MobileServices() {
         )}
         <div className="flex items-center justify-between gap-3">
           <h1 className="font-display text-lg font-bold text-navy-800">{title}</h1>
+          <ProfileButton />
         </div>
         {section?.subtitle && <p className="text-xs text-slate-500">{section.subtitle}</p>}
         <div className="mt-3">

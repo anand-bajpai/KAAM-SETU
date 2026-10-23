@@ -6,6 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import * as bookingService from "../services/bookingService";
 import { BOOKING_STATUS_BADGE } from "../components/dashboard/bookingStatus";
 import { useI18n } from "./i18n/useI18n";
+import ProfileButton from "./ProfileButton";
 import { formatBookingWhen } from "./bookingWhen";
 
 const UPCOMING = ["pending", "accepted", "in_progress"];
@@ -63,6 +64,7 @@ function MobileBookings() {
         <header className="sticky top-0 z-30 border-b border-slate-200 bg-white px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
           <div className="flex items-center justify-between gap-3">
             <h1 className="font-display text-lg font-bold text-navy-800">{t("bookings.title")}</h1>
+          <ProfileButton />
           </div>
         </header>
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
@@ -85,6 +87,7 @@ function MobileBookings() {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
         <div className="flex items-center justify-between gap-3">
           <h1 className="font-display text-lg font-bold text-navy-800">{t("bookings.title")}</h1>
+          <ProfileButton />
         </div>
         <div className="mt-3 grid grid-cols-2 rounded-full bg-slate-100 p-1">
           {[

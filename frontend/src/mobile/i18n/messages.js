@@ -22,6 +22,7 @@ export const MESSAGES = {
     "welcome.chipVerified": "Verified workers",
     "welcome.chipPayAfter": "Pay after the job",
     "welcome.chipLanguage": "English & हिन्दी",
+    "welcome.badgeVerified": "Verified",
 
     "login.phoneSub": "We'll text you a 6-digit code. No password needed.",
     "login.sendCode": "Send code",
@@ -372,6 +373,7 @@ export const MESSAGES = {
     "welcome.chipVerified": "सत्यापित प्रोफ़ेशनल",
     "welcome.chipPayAfter": "काम के बाद भुगतान",
     "welcome.chipLanguage": "English और हिन्दी",
+    "welcome.badgeVerified": "सत्यापित",
 
     "login.phoneSub": "हम SMS से 6 अंकों का कोड भेजेंगे। पासवर्ड की ज़रूरत नहीं।",
     "login.sendCode": "कोड भेजें",

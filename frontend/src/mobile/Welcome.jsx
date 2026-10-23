@@ -41,7 +41,7 @@ function Welcome() {
   return (
     <div className="flex min-h-[100dvh] flex-col bg-white">
       {/* Hero */}
-      <div className="relative flex flex-1 flex-col overflow-hidden bg-gradient-to-b from-navy-800 via-navy-700 to-navy-600 px-6 pb-6 pt-[calc(1.5rem+env(safe-area-inset-top))] text-white">
+      <div className="flex flex-1 flex-col bg-gradient-to-b from-navy-800 via-navy-700 to-navy-600 px-6 pb-6 pt-[calc(1.5rem+env(safe-area-inset-top))] text-white">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-display text-xl font-extrabold">
             <img src="/logo-icon.svg" alt="" width={28} height={32} className="h-8 w-auto" />
@@ -58,28 +58,37 @@ function Welcome() {
           </button>
         </div>
 
-        <h1 className="mt-8 max-w-[15rem] font-display text-3xl font-extrabold leading-tight text-white">
-          {t("welcome.heroTitle")}
-        </h1>
-        <p className="mt-2 max-w-xs text-sm text-navy-100">{t("welcome.heroSub")}</p>
+        {/* Text and the worker photo sit in separate columns, so the photo never covers the text.
+            The column widths scale with the screen. */}
+        <div className="mt-6 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+          <div className="min-w-0">
+            <h1 className="font-display text-[clamp(1.6rem,7vw,2rem)] font-extrabold leading-tight text-white">
+              {t("welcome.heroTitle")}
+            </h1>
+            <p className="mt-2 text-sm text-navy-100">{t("welcome.heroSub")}</p>
 
-        {/* Trust points fill the space beside the worker illustration */}
-        <ul className="mt-5 flex flex-col items-start gap-2.5" aria-label={t("welcome.heroTitle")}>
-          {[t("welcome.chipVerified"), t("welcome.chipPayAfter"), t("welcome.chipLanguage")].map((text) => (
-            <li key={text} className="flex items-center gap-2 rounded-full bg-white/10 py-1.5 pl-1.5 pr-4 text-sm font-medium text-white backdrop-blur">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-400 text-navy-900">
-                <FiCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-              {text}
-            </li>
-          ))}
-        </ul>
+            {/* Trust points */}
+            <ul className="mt-4 flex flex-col items-start gap-2" aria-label={t("welcome.heroTitle")}>
+              {[t("welcome.chipVerified"), t("welcome.chipPayAfter"), t("welcome.chipLanguage")].map((text) => (
+                <li key={text} className="flex max-w-full items-center gap-2 rounded-2xl bg-white/10 py-1.5 pl-1.5 pr-3 text-left text-sm font-medium leading-snug text-white backdrop-blur">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-400 text-navy-900">
+                    <FiCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  <span>{text}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
 
-        <img
-          src="/hero-worker.png"
-          alt=""
-          className="pointer-events-none absolute -bottom-2 right-0 h-64 w-auto object-contain object-bottom opacity-95"
-        />
+          <div className="relative w-[clamp(96px,30vw,168px)] shrink-0">
+            <img src="/hero-worker.png" alt="" className="block h-auto w-full object-contain" />
+            {/* Verification tag on the photo */}
+            <span className="absolute -left-3 bottom-[38%] flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-white shadow-soft">
+              <FiCheck className="h-3 w-3" aria-hidden="true" />
+              {t("welcome.badgeVerified")}
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* Actions */}
