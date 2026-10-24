@@ -13,6 +13,12 @@ import { isPanelPath } from "../../utils/panelRoutes";
 import { getNavLinks, isAuthPagePath, MORE_LINKS, getInitials } from "./navConfig";
 import WorkerMobileMenu from "./WorkerMobileMenu";
 
+/**
+ * Desktop navbar only: these links are not shown in the top bar on wide screens.
+ * The phone menu (hamburger) still lists them. Hero and footer keep their own links.
+ */
+const DESKTOP_HIDDEN_LINK_LABELS = ["For Workers"];
+
 function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -113,7 +119,9 @@ function Navbar() {
         {/* Desktop Nav — landing-page anchors only make sense on the public site */}
         {!isPanel && navLinks.length > 0 && (
           <nav className="hidden lg:flex flex-1 items-center justify-center gap-1 xl:gap-3 px-4" aria-label="Primary">
-            {navLinks.map((link) =>
+            {navLinks
+              .filter((link) => !DESKTOP_HIDDEN_LINK_LABELS.includes(link.label))
+              .map((link) =>
               link.children ? (
                 <div key={link.label} className="group relative">
                   <NavLink
@@ -164,45 +172,19 @@ function Navbar() {
 
         {/* Desktop Right Actions */}
         <div className="hidden lg:flex shrink-0 items-center gap-1.5 xl:gap-2 whitespace-nowrap">
-          {isPanel ? (
+          {isPanel && (
             <Link to="/" className="btn-ghost text-sm">
               View site
             </Link>
-          ) : isAuthPage ? null : (
-            <>
-              <button
-                type="button"
-                aria-label="Switch language"
-                onClick={() => setLanguage((prev) => (prev === "en" ? "hi" : "en"))}
-                className="flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-navy-700 hover:bg-navy-50 transition-colors"
-              >
-                <FiGlobe />
-                {language === "en" ? "हिंदी" : "English"}
-              </button>
-
-            </>
           )}
 
-          {isAuthenticated ? (
+          {/* Visitors see no Login / Join Now / language switch on desktop (removed by request).
+              Login is still reachable from the phone menu, booking prompts and direct links. */}
+          {isAuthenticated && (
             <div className="flex items-center gap-2">
               <NotificationBell />
               <ProfileMenu variant="light" />
             </div>
-          ) : (
-            <>
-              <Link
-                to="/login"
-                className="mx-1 rounded-lg border border-orange-500 px-6 py-2.5 text-sm font-medium text-orange-500 transition-colors hover:bg-orange-50"
-              >
-                Login
-              </Link>
-              <Link
-                to="/register"
-                className="rounded-lg bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-orange-600"
-              >
-                Join Now
-              </Link>
-            </>
           )}
         </div>
 

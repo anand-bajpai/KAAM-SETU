@@ -11,6 +11,13 @@ function googleErrorText(err, t) {
   return t("google.network");
 }
 
+/** Message for an error Google sent back in the URL. Cancel gets its own text; any other code is shown so it can be reported. */
+function googleReturnText(error, t) {
+  if (error === "access_denied") return t("google.cancelled");
+  if (error === "missing_token") return t("common.googleFailed");
+  return t("google.providerError", { code: String(error).slice(0, 40) });
+}
+
 /**
  * Google sends the person back here with their ID token in the URL. The token is
  * checked against the nonce this browser sent, then the backend verifies it. From
@@ -35,7 +42,14 @@ function GoogleCallback() {
     window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
 
     if (result.error) {
-      setFailure(result.error === "access_denied" ? t("google.cancelled") : t("common.googleFailed"));
+      setFailure(googleReturnText(result.error, t));
+      return;
+    }
+    // No nonce means this browser lost the session it started with. Usually the
+    // sign-in opened inside an in-app browser (WhatsApp, Instagram, etc.) that sent
+    // Google to a different browser. Say so, instead of a generic failure.
+    if (!expectedNonce) {
+      setFailure(t("google.sessionLost"));
       return;
     }
     if (!nonceMatches(result.idToken, expectedNonce)) {
