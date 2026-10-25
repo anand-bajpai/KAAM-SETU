@@ -1,17 +1,14 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { FiPhone, FiMail, FiArrowRight, FiCheck } from "react-icons/fi";
+import { Link } from "react-router-dom";
+import { FiPhone, FiArrowRight, FiCheck } from "react-icons/fi";
 import GoogleOption from "./GoogleOption";
-import { CUSTOMER_HOME } from "./mobileRoutes";
 import { useI18n } from "./i18n/useI18n";
 
 /**
- * Welcome: log in with a mobile number, sign in with Google, create an
- * account, or skip. Phone and Gmail both sign in with a one-time code, so no
- * password is needed.
+ * Sign-in: two options only, Phone OTP or Google. A new mobile number gets
+ * an account on first verify, so there is no separate sign-up. No password.
  */
 function Welcome() {
-  const navigate = useNavigate();
   const { t } = useI18n();
   const [error, setError] = useState("");
 
@@ -19,20 +16,11 @@ function Welcome() {
     <div className="welcome-compact flex min-h-[100dvh] flex-col bg-white">
       {/* Hero */}
       <div className="welcome-hero flex flex-1 flex-col bg-gradient-to-b from-navy-800 via-navy-700 to-navy-600 px-6 pb-6 pt-[calc(1.5rem+env(safe-area-inset-top))] text-white">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 font-display text-xl font-extrabold">
-            <img src="/logo-icon.svg" alt="" width={28} height={32} className="h-8 w-auto" />
-            <span>
-              Kaam<span className="text-orange-400">Setu</span>
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate(CUSTOMER_HOME, { replace: true })}
-            className="inline-flex min-h-[44px] items-center rounded-full bg-white/15 px-4 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25"
-          >
-            {t("welcome.skip")}
-          </button>
+        <div className="flex items-center gap-2 font-display text-xl font-extrabold">
+          <img src="/logo-icon.svg" alt="" width={28} height={32} className="h-8 w-auto" />
+          <span>
+            Kaam<span className="text-orange-400">Setu</span>
+          </span>
         </div>
 
         {/* Text and the worker photo sit in separate columns, so the photo never covers the text.
@@ -86,14 +74,6 @@ function Welcome() {
           </Link>
 
           <GoogleOption className="welcome-action" onUnavailable={() => setError(t("google.unavailable"))} />
-
-          <Link
-            to="/register"
-            className="welcome-action flex w-full items-center justify-center gap-3 rounded-2xl border border-navy-200 px-5 py-3.5 font-display font-semibold text-navy-800 transition hover:bg-navy-50"
-          >
-            <FiMail className="h-5 w-5" aria-hidden="true" />
-            {t("welcome.createAccount")}
-          </Link>
         </div>
 
         {error && <p role="alert" className="mt-3 text-center text-sm text-red-600">{error}</p>}

@@ -84,10 +84,10 @@ function App() {
               <Route path="/" element={mobileOr(<Splash />, <Home />)} />
 
               {/* Auth */}
-              <Route path="/login" element={mobileOr(<MobileLogin />, <Login />)} />
+              <Route path="/login" element={mobileOnly(<MobileLogin />)} />
               {/* On phones, "create account" is the same phone-number sign-in: an account is made on first verify. */}
-              <Route path="/register" element={mobileOr(<MobileLogin />, <Register />)} />
-              <Route path="/register-worker" element={<GuestOnly><RegisterWorker /></GuestOnly>} />
+              <Route path="/register" element={mobileOnly(<MobileLogin />)} />
+              <Route path="/register-worker" element={mobileOnly(<GuestOnly><RegisterWorker /></GuestOnly>)} />
 
               {/* Mobile customer app (phone only). */}
               <Route path="/language" element={mobileOnly(<LanguageScreen />, "/login")} />
@@ -97,7 +97,7 @@ function App() {
               <Route path="/staff-login" element={mobileOnly(<MobileStaffLogin />, "/login")} />
               <Route path="/welcome" element={mobileOnly(<Welcome />, "/login")} />
               {/* Google sends the person back here. Not limited to phones, so the return always lands. */}
-              <Route path="/google-callback" element={<GoogleCallback />} />
+              <Route path="/google-callback" element={mobileOnly(<GoogleCallback />)} />
               <Route
                 path="/location-setup"
                 element={mobileOnly(
@@ -125,45 +125,45 @@ function App() {
                   "/account/profile"
                 )}
               />
-              <Route path="/unauthorized" element={<Unauthorized />} />
+              <Route path="/unauthorized" element={mobileOnly(<Unauthorized />)} />
 
               {/* PHASE 10B — email verification / password reset */}
-              <Route path="/verify-email" element={<VerifyEmail />} />
-              <Route path="/forgot-password" element={<ForgotPassword />} />
-              <Route path="/reset-password" element={<ResetPassword />} />
+              <Route path="/verify-email" element={mobileOnly(<VerifyEmail />)} />
+              <Route path="/forgot-password" element={mobileOnly(<ForgotPassword />)} />
+              <Route path="/reset-password" element={mobileOnly(<ResetPassword />)} />
               {/* Phones: a customer's password and profile screens are the app's own
                   (/app/profile), not these web pages. Workers keep theirs. */}
               <Route
                 path="/account/change-password"
-                element={
+                element={mobileOnly(
                   <CustomerMobileRedirect to="/app/profile">
                     <ProtectedRoute>
                       <ChangePassword />
                     </ProtectedRoute>
                   </CustomerMobileRedirect>
-                }
+                )}
               />
               <Route
                 path="/account/profile"
-                element={
+                element={mobileOnly(
                   <CustomerMobileRedirect to="/app/profile/edit">
                     <ProtectedRoute>
                       <Profile />
                     </ProtectedRoute>
                   </CustomerMobileRedirect>
-                }
+                )}
               />
               <Route
                 path="/account/settings"
-                element={
+                element={mobileOnly(
                   <ProtectedRoute>
                     <Settings />
                   </ProtectedRoute>
-                }
+                )}
               />
 
               {/* PHASE 8 — public worker discovery, no login required to browse */}
-              <Route path="/workers/search" element={<WorkerSearch />} />
+              <Route path="/workers/search" element={mobileOnly(<WorkerSearch />)} />
 
               {/* PHASE 9A — public service catalog, no login required to browse */}
               <Route path="/services" element={<ServiceCatalog />} />
@@ -173,7 +173,7 @@ function App() {
               {/* The web customer dashboard is not part of the phone app: phones go to Home. */}
               <Route
                 path="/user/dashboard"
-                element={
+                element={mobileOnly(
                   isMobile ? (
                     <Navigate to="/app" replace />
                   ) : (
@@ -181,39 +181,39 @@ function App() {
                       <UserDashboard />
                     </ProtectedRoute>
                   )
-                }
+                )}
               />
               <Route
                 path="/worker/dashboard"
-                element={
+                element={mobileOnly(
                   <ProtectedRoute roles={["worker"]}>
                     <WorkerDashboard />
                   </ProtectedRoute>
-                }
+                )}
               />
               <Route
                 path="/worker/verification"
-                element={
+                element={mobileOnly(
                   <ProtectedRoute roles={["worker"]}>
                     <WorkerVerification />
                   </ProtectedRoute>
-                }
+                )}
               />
               <Route
                 path="/admin/dashboard"
-                element={
+                element={mobileOnly(
                   <ProtectedRoute roles={["admin", "super_admin"]}>
                     <AdminDashboard />
                   </ProtectedRoute>
-                }
+                )}
               />
               <Route
                 path="/super-admin/dashboard"
-                element={
+                element={mobileOnly(
                   <ProtectedRoute roles={["super_admin"]}>
                     <SuperAdminDashboard />
                   </ProtectedRoute>
-                }
+                )}
               />
 
               {/* PHASE 9B — admin booking operations + worker reassignment.
@@ -223,19 +223,19 @@ function App() {
                   other dashboard route above. */}
               <Route
                 path="/admin/bookings"
-                element={
+                element={mobileOnly(
                   <ProtectedRoute roles={["admin", "super_admin"]}>
                     <AdminBookings />
                   </ProtectedRoute>
-                }
+                )}
               />
               <Route
                 path="/admin/bookings/:bookingId"
-                element={
+                element={mobileOnly(
                   <ProtectedRoute roles={["admin", "super_admin"]}>
                     <AdminBookingDetails />
                   </ProtectedRoute>
-                }
+                )}
               />
 
               {/* PHASE 9C — complaint + dispute management. Backend enforces
@@ -245,43 +245,43 @@ function App() {
                   only, same as every other dashboard route above. */}
               <Route
                 path="/complaints"
-                element={
+                element={mobileOnly(
                   <ProtectedRoute roles={["user", "worker"]}>
                     <MyComplaints />
                   </ProtectedRoute>
-                }
+                )}
               />
               <Route
                 path="/complaints/:complaintId"
-                element={
+                element={mobileOnly(
                   <ProtectedRoute roles={["user", "worker", "admin", "super_admin"]}>
                     <ComplaintDetails />
                   </ProtectedRoute>
-                }
+                )}
               />
               <Route
                 path="/admin/work-posts"
-                element={
+                element={mobileOnly(
                   <ProtectedRoute roles={["admin", "super_admin"]}>
                     <AdminWorkPosts />
                   </ProtectedRoute>
-                }
+                )}
               />
               <Route
                 path="/admin/complaints"
-                element={
+                element={mobileOnly(
                   <ProtectedRoute roles={["admin", "super_admin"]}>
                     <AdminComplaints />
                   </ProtectedRoute>
-                }
+                )}
               />
               <Route
                 path="/admin/complaints/:complaintId"
-                element={
+                element={mobileOnly(
                   <ProtectedRoute roles={["admin", "super_admin"]}>
                     <ComplaintDetails />
                   </ProtectedRoute>
-                }
+                )}
               />
 
 
@@ -295,27 +295,27 @@ function App() {
 
               {/* Public worker profile (shareable link). "/workers/search" is a
                   static segment, so it always wins over ":workerId". */}
-              <Route path="/workers/:workerId" element={<WorkerPublicProfile />} />
+              <Route path="/workers/:workerId" element={mobileOnly(<WorkerPublicProfile />)} />
 
               {/* Notification history (bell shows only the newest 20) */}
               <Route
                 path="/notifications"
-                element={
+                element={mobileOnly(
                   <ProtectedRoute>
                     <Notifications />
                   </ProtectedRoute>
-                }
+                )}
               />
 
               {/* Booking detail for the customer / worker that owns it.
                   Ownership is enforced by GET /bookings/:id on the server. */}
               <Route
                 path="/bookings/:bookingId"
-                element={
+                element={mobileOnly(
                   <ProtectedRoute roles={["user", "worker"]}>
                     <BookingDetailRoute />
                   </ProtectedRoute>
-                }
+                )}
               />
 
               {/* Catch-all */}

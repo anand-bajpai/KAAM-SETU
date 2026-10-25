@@ -88,3 +88,22 @@ export function getInitials(name) {
     .map((p) => p[0]?.toUpperCase())
     .join("");
 }
+
+/** Paths the desktop (information-only) site does not offer. */
+const INFO_SITE_HIDDEN = ["/login", "/register", "/register-worker", "/workers/search", "/blog"];
+
+/**
+ * Desktop is an information site: drop links to sign-in, sign-up, booking and
+ * pages it does not have, and keep only information links inside dropdowns.
+ */
+export function toInfoLinks(links) {
+  const hidden = (href) =>
+    INFO_SITE_HIDDEN.some((p) => href === p || href.startsWith(`${p}/`) || href.startsWith(`${p}?`));
+  return links
+    .filter((link) => !hidden(link.href))
+    .map((link) =>
+      link.children
+        ? { ...link, children: link.children.filter((c) => !hidden(c.href)) }
+        : link
+    );
+}

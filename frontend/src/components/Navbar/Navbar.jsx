@@ -10,7 +10,8 @@ import { useAuth, ROLE_DASHBOARD_PATH } from "../../context/AuthContext";
 import NotificationBell from "../notifications/NotificationBell";
 import ProfileMenu from "./ProfileMenu";
 import { isPanelPath } from "../../utils/panelRoutes";
-import { getNavLinks, isAuthPagePath, MORE_LINKS, getInitials } from "./navConfig";
+import { getNavLinks, isAuthPagePath, MORE_LINKS, getInitials, toInfoLinks } from "./navConfig";
+import useIsMobile from "../../hooks/useIsMobile";
 import WorkerMobileMenu from "./WorkerMobileMenu";
 
 /**
@@ -30,10 +31,13 @@ function Navbar() {
   // Login / Join / forgot-password pages: only logo + Login + Join Now.
   const isAuthPage = !isAuthenticated && isAuthPagePath(pathname);
   // Links depend on who is logged in (customer / worker / admin) — see navConfig.
-  const navLinks = isAuthPage ? [] : getNavLinks({ role: user?.role, isAuthenticated });
+  // Desktop is an information site: no login, sign-up or booking entries.
+  const infoOnly = !useIsMobile();
+  const allNavLinks = isAuthPage ? [] : getNavLinks({ role: user?.role, isAuthenticated });
+  const navLinks = infoOnly ? toInfoLinks(allNavLinks) : allNavLinks;
   // Workers on a phone: city under the logo, bell + avatar in the header
   // (no hamburger). Their menu is WorkerMobileMenu.
-  const isWorker = isAuthenticated && user?.role === "worker" && !isPanel && !isAuthPage;
+  const isWorker = !infoOnly && isAuthenticated && user?.role === "worker" && !isPanel && !isAuthPage;
   const workerPhoto = user?.profileImage || user?.workerProfile?.profileImage;
 
   useEffect(() => {
@@ -180,7 +184,7 @@ function Navbar() {
 
           {/* Visitors see no Login / Join Now / language switch on desktop (removed by request).
               Login is still reachable from the phone menu, booking prompts and direct links. */}
-          {isAuthenticated && (
+          {!infoOnly && isAuthenticated && (
             <div className="flex items-center gap-2">
               <NotificationBell />
               <ProfileMenu variant="light" />
@@ -220,7 +224,7 @@ function Navbar() {
               </button>
             </>
           )}
-          {isAuthPage && (
+          {!infoOnly && isAuthPage && (
             <>
               <Link to="/login" className="rounded-lg border border-orange-500 px-3 py-1.5 text-sm font-medium text-orange-500">
                 Login
@@ -296,7 +300,7 @@ function Navbar() {
                 </>
               )}
 
-              {isAuthenticated ? (
+              {infoOnly ? null : isAuthenticated ? (
                 <>
                   <div className="mt-1 flex items-center justify-between px-4 py-2">
                     <div className="min-w-0">

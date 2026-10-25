@@ -21,8 +21,8 @@ function NotFound() {
         <Link to="/" className="font-medium text-slate-900 underline">
           Back to home
         </Link>
-        <Link to="/workers/search" className="font-medium text-slate-900 underline">
-          Find a worker
+        <Link to="/services" className="font-medium text-slate-900 underline">
+          Browse services
         </Link>
       </div>
     </div>

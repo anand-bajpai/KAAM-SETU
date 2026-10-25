@@ -126,13 +126,10 @@ export const FAQS = [
 export const FOOTER_LINKS = {
   company: [
     { label: "About Us", href: "/about" },
-    { label: "Find a Worker", href: "/workers/search" },
-    { label: "Become a Partner", href: "/register-worker", workerOnly: true },
   ],
   support: [
     { label: "Help Center", href: "/contact" },
     { label: "Contact Us", href: "/contact" },
-    { label: "Emergency Booking", href: "/#emergency" },
   ],
   legal: [
     { label: "Terms of Service", href: "/terms" },

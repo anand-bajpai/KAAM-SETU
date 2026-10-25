@@ -55,7 +55,7 @@ function MainLayout() {
     <div className="flex min-h-screen flex-col overflow-x-clip">
       <div ref={headerRef} className="sticky top-0 z-50">
         <Navbar />
-        <EmailVerificationBanner />
+        {isMobile && <EmailVerificationBanner />}
       </div>
       <main className="flex-1">
         <Suspense

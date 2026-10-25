@@ -35,10 +35,10 @@ function Categories() {
         </div>
 
         <ul className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-10">
-          {SERVICES.map(({ name, icon: Icon, color, bg, q, to }) => (
+          {SERVICES.map(({ name, icon: Icon, color, bg }) => (
             <li key={name}>
               <Link
-                to={to || `/workers/search?q=${encodeURIComponent(q)}`}
+                to="/services"
                 className="group flex h-full flex-col items-center gap-2 rounded-xl border border-navy-100 bg-white px-2 py-4 text-center shadow-soft transition hover:-translate-y-1 hover:border-orange-200 hover:shadow-card"
               >
                 <span className={`flex h-12 w-12 items-center justify-center rounded-full text-2xl ${bg} ${color}`}>
