@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import * as authService from "../services/authService";
+import { useAuth } from "../context/AuthContext";
+import { useUserLocation } from "../context/LocationContext";
 import { nonceMatches, parseGoogleFragment, takeGoogleReturn } from "./googleRedirect";
+import { returnPathAfterLogin } from "./mobileRoutes";
+import { shouldAskLocation } from "./locationSetup";
 import { useI18n } from "./i18n/useI18n";
 
 /** Network failure (no answer from the server) versus an answer that refused the sign-in. */
@@ -20,13 +23,14 @@ function googleReturnText(error, t) {
 
 /**
  * Google sends the person back here with their ID token in the URL. The token is
- * checked against the nonce this browser sent, then the backend verifies it. From
- * there the flow is the usual one: a code goes to the Gmail address and the
- * person confirms it on the code screen.
+ * checked against the nonce this browser sent, then the backend verifies it and
+ * signs the customer in directly. Live location is asked once, as after a phone sign-in.
  */
 function GoogleCallback() {
   const navigate = useNavigate();
   const { t } = useI18n();
+  const { googleLogin } = useAuth();
+  const { location: savedLocation } = useUserLocation();
   const [failure, setFailure] = useState("");
   const [staffBlocked, setStaffBlocked] = useState(false);
   const started = useRef(false);
@@ -57,19 +61,15 @@ function GoogleCallback() {
       return;
     }
 
-    authService
-      .requestGoogleOtp(result.idToken)
-      .then((data) => {
-        navigate("/otp", {
-          replace: true,
-          state: {
-            kind: "google",
-            challengeId: data.challengeId,
-            maskedTarget: data.maskedTarget,
-            resendInSeconds: data.resendInSeconds,
-            from,
-          },
-        });
+    googleLogin(result.idToken)
+      .then((user) => {
+        const target = returnPathAfterLogin(from, user.role);
+        const targetState = target === from?.pathname ? from?.state : undefined;
+        if (shouldAskLocation({ role: user.role, savedLocation })) {
+          navigate("/location-setup", { replace: true, state: { next: target, nextState: targetState } });
+          return;
+        }
+        navigate(target, { replace: true, state: targetState });
       })
       .catch((err) => {
         if (err?.response?.data?.code === "STAFF_ACCOUNT") {
@@ -79,7 +79,7 @@ function GoogleCallback() {
           setFailure(googleErrorText(err, t));
         }
       });
-  }, [navigate, t]);
+  }, []);
 
   if (failure) {
     return (
