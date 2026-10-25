@@ -10,7 +10,18 @@ export async function reverseGeocode(lat, lng, signal) {
     "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&addressdetails=1" +
     `&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&accept-language=en`;
 
-  const res = await fetch(url, { headers: { Accept: "application/json" }, signal });
+  // Never wait forever for the name: the caller saves the coordinates without it.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  const onOuterAbort = () => controller.abort();
+  signal?.addEventListener("abort", onOuterAbort);
+  let res;
+  try {
+    res = await fetch(url, { headers: { Accept: "application/json" }, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onOuterAbort);
+  }
   if (!res.ok) throw new Error("Reverse geocoding failed");
 
   const data = await res.json();

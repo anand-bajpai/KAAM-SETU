@@ -62,35 +62,47 @@ export function LocationProvider({ children }) {
       return Promise.resolve("error");
     }
     setStatus("detecting");
-    return new Promise((resolve) => {
-      navigator.geolocation.getCurrentPosition(
+
+    const ask = (options) =>
+      new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, options));
+
+    return ask({ enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60 * 1000 })
+      .catch((err) => {
+        // Indoors or on a weak network the quick fix can time out. A GPS fix usually works.
+        if (err?.code === 3) return ask({ enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+        throw err;
+      })
+      .then(
         async ({ coords }) => {
-          const lat = Number(coords.latitude.toFixed(5));
-          const lng = Number(coords.longitude.toFixed(5));
-          let place = null;
           try {
-            place = await reverseGeocode(lat, lng);
+            const lat = Number(coords.latitude.toFixed(5));
+            const lng = Number(coords.longitude.toFixed(5));
+            let place = null;
+            try {
+              place = await reverseGeocode(lat, lng);
+            } catch {
+              place = null; // coordinates are still saved; only the name is missing
+            }
+            save({
+              source: "gps",
+              area: place?.area || "Current location",
+              city: place?.city || "",
+              lat,
+              lng,
+            });
+            setStatus("idle");
+            return "ok";
           } catch {
-            place = null;
+            setStatus("error");
+            return "error";
           }
-          save({
-            source: "gps",
-            area: place?.area || "Current location",
-            city: place?.city || "",
-            lat,
-            lng,
-          });
-          setStatus("idle");
-          resolve("ok");
         },
         (err) => {
           const result = err?.code === 1 ? "denied" : "error";
           setStatus(result);
-          resolve(result);
-        },
-        { enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60 * 1000 }
+          return result;
+        }
       );
-    });
   }, [save]);
 
   const setManual = useCallback(
