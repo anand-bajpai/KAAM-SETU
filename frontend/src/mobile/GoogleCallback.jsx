@@ -80,7 +80,7 @@ function GoogleCallback() {
         }
       });
     // The guard above makes this run once; the other values are stable or only read.
-  }, []);
+  }, [googleLogin, navigate, savedLocation, t]);
 
   if (failure) {
     return (

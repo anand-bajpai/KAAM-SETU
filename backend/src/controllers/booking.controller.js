@@ -43,6 +43,17 @@ function notifyBookingEvent(payload) {
 /** How long a quick job stays open for a worker to accept (minutes). */
 const QUICK_JOB_OFFER_MINUTES = Number(process.env.QUICK_JOB_OFFER_MINUTES) || 5;
 
+/**
+ * Free-text reason from a customer (cancel) or worker (reject). Stored trimmed
+ * and capped; anything that is not text is dropped instead of being saved.
+ */
+export const MAX_STATUS_REASON_LENGTH = 500;
+export function cleanStatusReason(raw) {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return trimmed ? trimmed.slice(0, MAX_STATUS_REASON_LENGTH) : undefined;
+}
+
 export function isQuickJobOfferExpired(booking, now = new Date()) {
   return Boolean(booking.quickJob && booking.quickJobExpiresAt && new Date(booking.quickJobExpiresAt) <= now);
 }
@@ -718,7 +729,7 @@ export async function rejectBooking(req, res, next) {
     // acceptBooking above.
     const updated = await Booking.findOneAndUpdate(
       { _id: booking._id, status: "pending", worker: booking.worker },
-      { $set: { status: "rejected", statusReason: req.body.reason } },
+      { $set: { status: "rejected", statusReason: cleanStatusReason(req.body.reason) } },
       { new: true }
     );
 
@@ -876,7 +887,7 @@ export async function cancelBooking(req, res, next) {
     // acceptBooking above.
     const updated = await Booking.findOneAndUpdate(
       { _id: booking._id, status: { $in: ["pending", "accepted"] } },
-      { $set: { status: "cancelled", statusReason: req.body.reason } },
+      { $set: { status: "cancelled", statusReason: cleanStatusReason(req.body.reason) } },
       { new: true }
     );
 

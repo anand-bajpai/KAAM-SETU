@@ -40,7 +40,7 @@ function CustomerOverview({ user }) {
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
 
   useEffect(() => {
@@ -48,7 +48,7 @@ function CustomerOverview({ user }) {
     const events = Object.values(SOCKET_EVENTS).filter((e) => /booking/i.test(e));
     events.forEach((e) => socket.on(e, load));
     return () => events.forEach((e) => socket.off(e, load));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [socket]);
 
   const stats = useMemo(() => {

@@ -99,7 +99,7 @@ apiClient.interceptors.response.use(
 
     // Centralized error logging hook — extend with toast/analytics later.
     if (import.meta.env.DEV) {
-      // eslint-disable-next-line no-console
+       
       console.error("[API Error]", error?.response?.data || error.message);
     }
     return Promise.reject(error);

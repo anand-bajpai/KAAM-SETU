@@ -1,3 +1,6 @@
+# NOTE (audit): the blueprint Render actually reads is the one at the REPO ROOT
+# (render.yaml, which sets rootDir: backend). This copy has no rootDir, so use it
+# only when the Render service's Root Directory is already set to "backend".
 # ==================================================================
 # Render config-as-code — KaamSetu backend
 # ==================================================================

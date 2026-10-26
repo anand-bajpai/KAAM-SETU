@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
+import { safeErrorReason } from "../utils/safeErrorReason.js";
 import mongoose from "mongoose";
 import User from "../models/User.js";
 import OtpChallenge from "../models/OtpChallenge.js";
@@ -993,7 +994,7 @@ export const googleAuth = async (req, res, next) => {
           message: "Google sign-in is not available right now. Please use email and password.",
         });
       }
-      logger.warn("[auth] Google ID token rejected", { reason: err?.message });
+      logger.warn("[auth] Google ID token rejected", { reason: safeErrorReason(err) });
       return res.status(401).json({ success: false, message: googleRejectionMessage(err) });
     }
 
@@ -2349,7 +2350,7 @@ export const requestGoogleOtp = async (req, res, next) => {
         logger.error("[auth] Google OTP sign-in attempted but GOOGLE_CLIENT_ID is not set");
         return res.status(503).json({ success: false, message: "Google sign-in is not available right now." });
       }
-      logger.warn("[auth] Google ID token rejected", { reason: err?.message });
+      logger.warn("[auth] Google ID token rejected", { reason: safeErrorReason(err) });
       return res.status(401).json({ success: false, message: googleRejectionMessage(err) });
     }
     if (!payload?.sub || !payload.email || !payload.email_verified) {

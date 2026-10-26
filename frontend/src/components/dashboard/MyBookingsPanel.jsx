@@ -46,7 +46,7 @@ function MyBookingsPanel({ refreshKey }) {
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [refreshKey]);
 
   // Real-time: a worker accepting/starting/completing/rejecting one of
@@ -75,7 +75,7 @@ function MyBookingsPanel({ refreshKey }) {
     return () => {
       events.forEach((event) => socket.off(event, handleBookingUpdate));
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [socket]);
 
   const handleCancel = async (id) => {

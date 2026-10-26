@@ -6,8 +6,8 @@ on:
   pull_request:
 
 jobs:
-  backend:
-    name: Backend unit tests
+  backend-checks:
+    name: Backend syntax and unit tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -20,10 +20,60 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
-      - run: npm test
+      - name: Syntax check every backend file
+        run: |
+          find . -name "*.js" -not -path "./node_modules/*" -print0 | xargs -0 -n1 node --check
+      - name: Unit tests
+        run: npm test
+
+  backend-integration:
+    name: Backend integration tests (MongoDB replica set + Redis)
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      MONGO_TEST_URI: mongodb://127.0.0.1:27017/kaamsetu_integration_test?replicaSet=rs0
+      REDIS_TEST_URL: redis://127.0.0.1:6379
+      REDIS_URL: redis://127.0.0.1:6379
+      MONGO_AGGREGATION_TESTS: "1"
+      MONGO_TRANSACTION_TESTS: "1"
+      MONGO_CONCURRENCY_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Start MongoDB as a single-node replica set
+        run: |
+          docker run -d --name mongo -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all
+          for i in $(seq 1 30); do docker exec mongo mongod --version >/dev/null 2>&1 && break; sleep 1; done
+      - name: Initiate replica set
+        run: |
+          node -e "
+          const mongoose = require('mongoose');
+          (async () => {
+            await mongoose.connect('mongodb://127.0.0.1:27017/admin?directConnection=true');
+            try {
+              await mongoose.connection.db.admin().command({ replSetInitiate: { _id: 'rs0', members: [{ _id: 0, host: '127.0.0.1:27017' }] } });
+            } catch (e) { if (e.codeName !== 'AlreadyInitialized') throw e; }
+            await new Promise((r) => setTimeout(r, 4000));
+            await mongoose.disconnect();
+          })().catch((e) => { console.error(e); process.exit(1); });
+          "
+      - name: Integration tests
+        run: npm run test:integration
 
   frontend:
-    name: Frontend build
+    name: Frontend lint, tests and build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -36,4 +86,6 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm run lint
+      - run: npm test
       - run: npm run build

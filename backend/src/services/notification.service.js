@@ -1,6 +1,7 @@
 import Notification from "../models/Notification.js";
 import User from "../models/User.js";
 import { ROOMS } from "../constants/socketEvents.js";
+import logger from "../utils/logger.js";
 // Imported as the default object (not a named import) so unit tests
 // can mock queueNotificationEmit with node:test's `t.mock.method(...)`
 // without an ESM-mocking loader — same mockability rationale as every
@@ -49,6 +50,12 @@ import queueService from "./queueService.js";
  * information later from GET /notifications.
  */
 export async function sendNotification({ recipientId, room, event, type, title, message, data = {} }) {
+  // Nothing to address it to: skip cleanly instead of throwing on recipientId.toString().
+  if (!recipientId && !room) {
+    logger.warn("[notification] skipped: no recipient or room", { event, type });
+    return null;
+  }
+
   const notification = await Notification.create({
     recipient: recipientId,
     type,
