@@ -229,9 +229,6 @@ function Navbar() {
               <Link to="/login" className="rounded-lg border border-orange-500 px-3 py-1.5 text-sm font-medium text-orange-500">
                 Login
               </Link>
-              <Link to="/register" className="rounded-lg bg-orange-500 px-3 py-1.5 text-sm font-semibold text-white">
-                Join Now
-              </Link>
             </>
           )}
           {!isAuthPage && !isWorker && <button
@@ -378,9 +375,6 @@ function Navbar() {
                   >
                     Login
                   </Link>
-                  <Button href="/register" variant="primary" className="mt-2 w-full !rounded-lg">
-                    Join Now
-                  </Button>
                 </>
               )}
             </Container>

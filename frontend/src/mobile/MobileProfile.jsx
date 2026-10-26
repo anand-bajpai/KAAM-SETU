@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { FiClipboard, FiEdit2, FiLock, FiHelpCircle, FiFileText, FiShield, FiBriefcase, FiLogOut, FiChevronRight, FiUser } from "react-icons/fi";
 import MobileShell from "./MobileShell";
 import TopBar from "./TopBar";
+import AboutAndReviews from "./AboutAndReviews";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "./i18n/useI18n";
 import LanguageSwitch from "./i18n/LanguageSwitch";
@@ -96,6 +97,7 @@ function MobileProfile() {
           </button>
         )}
       </div>
+      <AboutAndReviews />
     </MobileShell>
   );
 }

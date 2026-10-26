@@ -47,3 +47,9 @@ export const moderateReview = async (reviewId, action) => {
   const { data } = await apiClient.patch(`/reviews/${reviewId}/moderate`, { action });
   return data;
 };
+
+/** Latest written reviews across all workers (public). */
+export const getRecentReviews = async ({ limit = 5 } = {}) => {
+  const { data } = await apiClient.get("/reviews/recent", { params: { limit } });
+  return data;
+};

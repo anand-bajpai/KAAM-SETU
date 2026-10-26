@@ -39,7 +39,7 @@ function RoleChoice() {
         </p>
       </div>
 
-      <h1 className="mt-10 text-center font-display text-2xl font-extrabold">{t("role.title")}</h1>
+      <h1 className="mt-10 text-center font-display text-2xl font-extrabold text-white">{t("role.title")}</h1>
       <p className="mt-2 text-center text-sm text-navy-200">{t("role.sub")}</p>
 
       <div className="mt-8 space-y-4">

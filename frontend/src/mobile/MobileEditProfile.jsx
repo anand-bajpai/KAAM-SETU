@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import MobileShell from "./MobileShell";
 import TopBar from "./TopBar";
 import { useAuth } from "../context/AuthContext";
@@ -15,6 +16,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function MobileEditProfile() {
   const { user, setUser } = useAuth();
   const { t } = useI18n();
+  const navigate = useNavigate();
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
   const [errors, setErrors] = useState({});
@@ -39,6 +41,7 @@ function MobileEditProfile() {
       });
       setUser(saved);
       setStatus({ kind: "ok", message: t("edit.saved") });
+      navigate("/app", { replace: true });
     } catch (err) {
       setStatus({ kind: "error", message: err?.response?.data?.message || t("edit.failed") });
     } finally {

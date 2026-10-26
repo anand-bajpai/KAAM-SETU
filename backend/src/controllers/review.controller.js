@@ -131,3 +131,14 @@ export async function moderateReview(req, res, next) {
     if (mapped) res.status(mapped.status).json({ success: false, message: mapped.message });
   }
 }
+
+/** GET /api/v1/reviews/recent — public. Latest written reviews for the customer app. */
+export async function getRecentReviews(req, res, next) {
+  try {
+    const reviews = await reviewService.getRecentReviews({ limit: req.query.limit });
+    res.status(200).json({ success: true, reviews });
+  } catch (error) {
+    const mapped = handleServiceError(error, next);
+    if (mapped) res.status(mapped.status).json({ success: false, message: mapped.message });
+  }
+}

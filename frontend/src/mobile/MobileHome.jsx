@@ -60,10 +60,12 @@ function MobileHome() {
   const locationSub = location && location.city && location.city !== location.area ? location.city : "";
 
   const pricesFailed = catalog.status === "error";
+  const searching = query.trim().length > 0;
 
   return (
     <MobileShell nav bg="bg-white">
       <header className="sticky top-0 z-30 bg-gradient-to-br from-navy-800 via-navy-700 to-navy-600 px-4 pb-4 pt-[calc(0.75rem+env(safe-area-inset-top))] text-white shadow-card">
+        {!searching && (
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
@@ -87,8 +89,9 @@ function MobileHome() {
             <ProfileButton variant="dark" />
           </div>
         </div>
+        )}
 
-        <div className="mt-3">
+        <div className={searching ? "" : "mt-3"}>
           <SearchField value={query} onChange={setQuery} placeholder={t("home.searchPlaceholder")} label={t("home.searchLabel")} />
         </div>
       </header>
@@ -266,7 +269,7 @@ function SearchResults({ results, loading, failed, onRetry, onAddCategory, onAdd
         </div>
       )}
 
-      {results?.items.length > 0 && (
+      {results?.items.length > 0 && !(results?.services.length > 0) && (
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{t("home.categories")}</p>
           <ul className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">

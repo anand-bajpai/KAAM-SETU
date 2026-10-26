@@ -145,6 +145,11 @@ export const MESSAGES = {
     "splash.tagline": "Right person for every job",
 
     "register.failed": "Could not create the account. Please try again.",
+    "about.title": "About KaamSetu",
+    "about.body": "KaamSetu connects you with verified electricians, plumbers, AC technicians, painters and cleaners near you. You pay only after the job is complete.",
+    "reviews.title": "What customers say",
+    "reviews.empty": "No reviews yet. Reviews appear here after completed jobs.",
+    "reviews.unavailable": "Reviews could not be loaded right now.",
     "register.title": "Create your account",
     "register.sub": "Enter your details to get started.",
     "register.name": "Full name",
@@ -561,6 +566,11 @@ export const MESSAGES = {
     "splash.tagline": "हर काम के लिए, सही इंसान से जुड़ें",
 
     "register.failed": "खाता नहीं बन पाया। कृपया फिर से कोशिश करें।",
+    "about.title": "KaamSetu के बारे में",
+    "about.body": "KaamSetu आपको आपके आस-पास के सत्यापित इलेक्ट्रीशियन, प्लंबर, AC टेक्नीशियन, पेंटर और क्लीनर से जोड़ता है। काम पूरा होने के बाद ही भुगतान करें।",
+    "reviews.title": "ग्राहक क्या कहते हैं",
+    "reviews.empty": "अभी कोई समीक्षा नहीं है। पूरा हुआ काम होने के बाद समीक्षाएं यहां दिखेंगी।",
+    "reviews.unavailable": "अभी समीक्षाएं लोड नहीं हो पाईं।",
     "register.title": "नया अकाउंट बनाएं",
     "register.sub": "शुरू करने के लिए अपनी जानकारी भरें।",
     "register.name": "पूरा नाम",

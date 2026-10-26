@@ -342,9 +342,35 @@ export async function moderateReview({ actingUser, reviewId, action }) {
   return review;
 }
 
+/**
+ * Latest written reviews across all workers, for the customer app's trust section.
+ * Only visible reviews with a comment; the customer appears by first name only.
+ */
+export async function getRecentReviews({ limit = 5 } = {}) {
+  const safeLimit = Math.min(10, Math.max(1, parseInt(limit, 10) || 5));
+  const reviews = await Review.find({ isVisible: true, comment: { $exists: true, $ne: "" } })
+    .populate("user", "name")
+    .populate("worker", "name")
+    .select("rating comment createdAt user worker")
+    .sort({ createdAt: -1 })
+    .limit(safeLimit)
+    .lean();
+
+  const firstName = (name) => (name || "").trim().split(/\s+/)[0] || "Customer";
+  return reviews.map((r) => ({
+    id: String(r._id),
+    rating: r.rating,
+    comment: r.comment,
+    createdAt: r.createdAt,
+    customerName: firstName(r.user?.name),
+    workerName: r.worker?.name || "",
+  }));
+}
+
 export default {
   createReview,
   getWorkerReviews,
+  getRecentReviews,
   getWorkerRatingSummary,
   getMyReviews,
   updateReview,

@@ -4,6 +4,7 @@ import {
   createReview,
   getWorkerReviews,
   getWorkerRatingSummary,
+  getRecentReviews,
   getMyReviews,
   updateReview,
   moderateReview,
@@ -14,6 +15,8 @@ const router = Router();
 // Public — anyone browsing a worker's profile. Registered before the
 // authenticated "/me" so a public GET is never accidentally caught by
 // an auth-requiring route.
+// Public — latest written reviews for the customer app's trust section.
+router.get("/recent", getRecentReviews);
 router.get("/worker/:workerId/summary", getWorkerRatingSummary);
 router.get("/worker/:workerId", getWorkerReviews);
 

@@ -79,6 +79,7 @@ function GoogleCallback() {
           setFailure(googleErrorText(err, t));
         }
       });
+    // The guard above makes this run once; the other values are stable or only read.
   }, []);
 
   if (failure) {
