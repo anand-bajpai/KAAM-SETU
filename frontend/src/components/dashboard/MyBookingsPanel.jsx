@@ -19,6 +19,7 @@ const CANCELLABLE_STATUSES = ["pending", "accepted"];
  */
 function MyBookingsPanel({ refreshKey }) {
   const { socket } = useSocket();
+  const [onlineAvailable, setOnlineAvailable] = useState(false);
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -31,12 +32,13 @@ function MyBookingsPanel({ refreshKey }) {
     setLoading(true);
     setLoadError("");
     try {
-      const [{ bookings: list }, { reviews }] = await Promise.all([
+      const [{ bookings: list, onlineAvailable: online }, { reviews }] = await Promise.all([
         bookingService.listMyBookings(),
         reviewService.listMyReviews(),
       ]);
       setBookings(list || []);
-      setReviewedBookingIds(new Set((reviews || []).map((r) => r.booking?.toString?.() || r.booking)));
+      setOnlineAvailable(online === true);
+      setReviewedBookingIds(new Set((reviews || []).map((r) => String(r.booking?._id ?? r.booking))));
     } catch (err) {
       setLoadError(err?.response?.data?.message || "Could not load your bookings.");
     } finally {
@@ -46,7 +48,6 @@ function MyBookingsPanel({ refreshKey }) {
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey]);
 
   // Real-time: a worker accepting/starting/completing/rejecting one of
@@ -75,7 +76,6 @@ function MyBookingsPanel({ refreshKey }) {
     return () => {
       events.forEach((event) => socket.off(event, handleBookingUpdate));
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socket]);
 
   const handleCancel = async (id) => {
@@ -170,6 +170,8 @@ function MyBookingsPanel({ refreshKey }) {
 
               <PaymentSection
                 booking={b}
+                onRefresh={load}
+                onlineAvailable={onlineAvailable}
                 onBookingUpdated={(updated) =>
                   setBookings((prev) => prev.map((row) => (row._id === updated._id ? updated : row)))
                 }

@@ -2,6 +2,7 @@ import "./support/isolateFromRedis.js";
 import test, { before, after, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
+import { connectTestDatabase } from "./support/testDatabase.js";
 import User from "../models/User.js";
 import Booking from "../models/Booking.js";
 import Review from "../models/Review.js";
@@ -51,7 +52,7 @@ async function completedBooking() {
 before(async () => {
   if (skip) return;
   assertTestDatabase(TEST_URI);
-  await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 10000 });
+  await connectTestDatabase(TEST_URI);
   customer = await User.create({ name: "Review Customer", email: `rev-c-${TAG}@test.local`, phone: "", password: "password123", role: "user", isVerified: true });
   worker = await User.create({
     name: "Review Worker",

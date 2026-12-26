@@ -1,16 +1,10 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { FiPhone, FiArrowRight, FiCheck } from "react-icons/fi";
-import GoogleOption from "./GoogleOption";
 import { useI18n } from "./i18n/useI18n";
 
-/**
- * Sign-in: two options only, Phone OTP or Google. A new mobile number gets
- * an account on first verify, so there is no separate sign-up. No password.
- */
 function Welcome() {
   const { t } = useI18n();
-  const [error, setError] = useState("");
+  const { state } = useLocation();
 
   return (
     <div className="welcome-compact flex min-h-[100dvh] flex-col bg-white">
@@ -63,20 +57,23 @@ function Welcome() {
 
         <div className="space-y-3">
           <Link
-            to="/login"
+            to="/login" state={state}
             className="welcome-action flex w-full items-center justify-between rounded-2xl bg-orange-500 px-5 py-4 font-display font-semibold text-white shadow-glow transition active:scale-[0.99]"
           >
             <span className="flex items-center gap-3">
               <FiPhone className="h-5 w-5" aria-hidden="true" />
-              {t("welcome.phone")}
+              {t("common.login")}
             </span>
             <FiArrowRight className="h-5 w-5" aria-hidden="true" />
           </Link>
 
-          <GoogleOption className="welcome-action" onUnavailable={() => setError(t("google.unavailable"))} />
+          <Link to="/register" state={state} className="welcome-action block rounded-2xl border border-slate-300 py-3 text-center font-semibold text-navy-800">
+            {t("register.submit")}
+          </Link>
+          <Link to="/app" className="block py-2 text-center text-sm font-semibold text-navy-700 underline">
+            {t("welcome.skip")}
+          </Link>
         </div>
-
-        {error && <p role="alert" className="mt-3 text-center text-sm text-red-600">{error}</p>}
 
         <p className="welcome-footnote mt-4 text-center text-[11px] leading-relaxed text-slate-400">
           {t("welcome.termsPrefix")}{" "}

@@ -9,6 +9,21 @@
 
 export const BOOKING_DRAFT_KEY = "kaamsetu.bookingDraft.v1";
 
+// The unscoped legacy draft has no reliable owner. Never restore it on a shared device.
+export function bookingSession() {
+  try {
+    const storage = window.sessionStorage;
+    storage.removeItem(BOOKING_DRAFT_KEY);
+    return storage;
+  } catch {
+    return null;
+  }
+}
+
+function draftKey(owner) {
+  return owner ? BOOKING_DRAFT_KEY + "." + owner : BOOKING_DRAFT_KEY;
+}
+
 const FIELD_LIMITS = {
   category: 60,
   description: 2000,
@@ -29,33 +44,33 @@ export function sanitizeBookingDraft(raw) {
   return Object.keys(out).length > 0 ? out : null;
 }
 
-export function saveBookingDraft(storage, form) {
+export function saveBookingDraft(storage, form, owner) {
   if (!storage) return;
   const clean = sanitizeBookingDraft(form);
   // category is a dropdown with a default, so it is not customer input: a draft counts only when something was typed.
   const hasContent = clean && Object.entries(clean).some(([key, v]) => key !== "category" && v.trim() !== "");
   try {
-    if (hasContent) storage.setItem(BOOKING_DRAFT_KEY, JSON.stringify(clean));
-    else storage.removeItem(BOOKING_DRAFT_KEY);
+    if (hasContent) storage.setItem(draftKey(owner), JSON.stringify(clean));
+    else storage.removeItem(draftKey(owner));
   } catch {
     // Quota exceeded or storage disabled: continue without a draft.
   }
 }
 
-export function loadBookingDraft(storage) {
+export function loadBookingDraft(storage, owner) {
   if (!storage) return null;
   try {
-    const raw = storage.getItem(BOOKING_DRAFT_KEY);
+    const raw = storage.getItem(draftKey(owner));
     return raw ? sanitizeBookingDraft(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
 }
 
-export function clearBookingDraft(storage) {
+export function clearBookingDraft(storage, owner) {
   if (!storage) return;
   try {
-    storage.removeItem(BOOKING_DRAFT_KEY);
+    storage.removeItem(draftKey(owner));
   } catch {
     // Nothing to clear.
   }

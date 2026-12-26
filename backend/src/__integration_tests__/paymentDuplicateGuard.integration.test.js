@@ -2,10 +2,11 @@ import "./support/isolateFromRedis.js";
 import test, { before, after, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
+import { connectTestDatabase } from "./support/testDatabase.js";
 import User from "../models/User.js";
 import Booking from "../models/Booking.js";
 import Payment from "../models/Payment.js";
-import { createPayment } from "../controllers/payment.controller.js";
+import { createPayment, markCashCollected } from "../controllers/payment.controller.js";
 
 /**
  * ============================================================
@@ -82,7 +83,7 @@ let booking;
 before(async () => {
   if (skip) return;
   assertTestDatabase(TEST_URI);
-  await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 10000 });
+  await connectTestDatabase(TEST_URI);
 
   const stamp = Date.now();
   customer = await User.create({
@@ -225,4 +226,35 @@ test("duplicate guard: a held lease with no payment yet refuses rather than crea
 
   assert.equal(res.statusCode, 409);
   assert.equal(await inFlightCount(b._id), 0);
+});
+
+test("cash: concurrent collections pay one worker once and prevent a new order", { skip }, async () => {
+  const b = await completedBooking();
+  const order = fakeRes();
+  await createPayment(fakeReq(b._id), order, (e) => { throw e; });
+  const paymentId = String(order.body.payment._id);
+  const results = await Promise.all(Array.from({ length: 4 }, async () => {
+    const res = fakeRes();
+    await markCashCollected({ ...fakeReq(b._id), params: { paymentId }, user: worker }, res, (e) => { throw e; });
+    return res.statusCode;
+  }));
+  assert.deepEqual(results.sort(), [200, 409, 409, 409]);
+  const paid = await Payment.findById(paymentId);
+  assert.equal(paid.commissionStatus, "due");
+  assert.equal(paid.workerAmount + paid.commissionAmount, b.price);
+  assert.equal((await Booking.findById(b._id)).paymentStatus, "paid");
+  const retry = fakeRes();
+  await createPayment(fakeReq(b._id), retry, (e) => { throw e; });
+  assert.equal(retry.statusCode, 409);
+  assert.equal(await Payment.countDocuments({ booking: b._id }), 1);
+});
+
+test("an online attempt without a gateway order is not returned as a usable checkout", { skip }, async () => {
+  const b = await completedBooking();
+  await Payment.create({ booking: b._id, user: customer._id, worker: worker._id, amount: b.price,
+    paymentMethod: "online", paymentStatus: "pending" });
+  const res = fakeRes();
+  await createPayment(fakeReq(b._id, "online"), res, (e) => { throw e; });
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.order, undefined);
 });

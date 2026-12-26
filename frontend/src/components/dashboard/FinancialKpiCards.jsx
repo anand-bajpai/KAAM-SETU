@@ -1,5 +1,6 @@
 import { FiBriefcase, FiCheckCircle, FiClock, FiCreditCard, FiDollarSign, FiGlobe, FiPercent, FiTrendingUp } from "react-icons/fi";
-import { StatCard, formatMoney, formatMoneyCompact } from "./ui";
+import { StatCard } from "./ui";
+import { formatMoney, formatMoneyCompact } from "./format";
 
 /**
  * Spec section 3/19 KPI card set. Reads only from the `lifetime` +

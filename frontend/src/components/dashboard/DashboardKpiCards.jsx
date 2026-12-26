@@ -11,7 +11,8 @@ import {
   FiUserPlus,
   FiUsers,
 } from "react-icons/fi";
-import { StatCard, formatCount, formatMoney, formatMoneyCompact } from "./ui";
+import { StatCard } from "./ui";
+import { formatCount, formatMoney, formatMoneyCompact } from "./format";
 
 /**
  * KPI cards — reads only from the `stats` object returned by

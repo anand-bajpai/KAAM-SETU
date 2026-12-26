@@ -4,11 +4,13 @@
  * address, so these suites can never flush or write to a shared Redis.
  */
 const testUrl = process.env.REDIS_TEST_URL;
-if (!testUrl) {
-  throw new Error("REDIS_TEST_URL is not set; cache privacy tests require a local test Redis.");
+if (testUrl) {
+  const host = new URL(testUrl.replace(/^redis(s)?:/, "http:")).hostname;
+  if (host !== "127.0.0.1" && host !== "localhost") {
+    throw new Error(`Refusing to run cache tests against non-local Redis host "${host}".`);
+  }
+  process.env.REDIS_URL = testUrl;
+} else {
+  // The suite skips itself when the dedicated test service isn't supplied.
+  delete process.env.REDIS_URL;
 }
-const host = new URL(testUrl.replace(/^redis(s)?:/, "http:")).hostname;
-if (host !== "127.0.0.1" && host !== "localhost") {
-  throw new Error(`Refusing to run cache tests against non-local Redis host "${host}".`);
-}
-process.env.REDIS_URL = testUrl;

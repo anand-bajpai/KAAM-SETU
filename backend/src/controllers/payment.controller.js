@@ -6,8 +6,7 @@ import { sendNotification } from "../services/notification.service.js";
 import { SOCKET_EVENTS, NOTIFICATION_TYPES, ROOMS } from "../constants/socketEvents.js";
 import { getRazorpayClient, isRazorpayConfigured } from "../config/razorpay.js";
 import { verifyCheckoutSignature, verifyWebhookSignature } from "../utils/razorpaySignature.js";
-import { withTransaction } from "../utils/withTransaction.js";
-import { calculateAndApplyCommission } from "../services/commission.service.js";
+import { finishPayment, matchesCapture } from "../services/paymentTransition.service.js";
 import { logAuditAction } from "../utils/auditLogger.js";
 import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "../constants/auditActions.js";
 import logger from "../utils/logger.js";
@@ -86,11 +85,11 @@ async function acquirePaymentLease(bookingId) {
   const lease = new Date(now.getTime() + PAYMENT_LEASE_MS);
   const acquired = await Booking.findOneAndUpdate(
     {
-      _id: bookingId,
+      _id: bookingId, status: "completed", paymentStatus: { $nin: ["paid", "refunded"] },
       $or: [{ paymentLeaseUntil: null }, { paymentLeaseUntil: { $lt: now } }],
     },
     { $set: { paymentLeaseUntil: lease } },
-    { new: true }
+    { returnDocument: "after" }
   );
   return acquired ? lease : null;
 }
@@ -115,6 +114,10 @@ function respondWithInFlightPayment(res, existing, paymentMethod) {
       payment: existing,
       message: "You will pay the worker directly after the service.",
     });
+  }
+
+  if (!existing.gatewayOrderId || existing.paymentStatus !== "processing") {
+    return res.status(409).json({ success: false, message: "Payment is being prepared. Please retry in a moment." });
   }
 
   // online — reuse the already-created Razorpay order rather than
@@ -169,7 +172,7 @@ export async function createPayment(req, res, next) {
       });
     }
 
-    if (booking.paymentStatus === "paid") {
+    if (["paid", "refunded"].includes(booking.paymentStatus)) {
       return res.status(409).json({ success: false, message: "This booking has already been paid" });
     }
 
@@ -196,6 +199,14 @@ export async function createPayment(req, res, next) {
     }
 
     try {
+      // A stale booking read must not create a new attempt after settlement
+      // or an amount mismatch awaiting manual review.
+      if (await Payment.exists({ booking: booking._id, $or: [
+        { paymentStatus: { $in: ["paid", "refunded"] } }, { statusReason: "gateway_amount_mismatch" },
+      ] })) {
+        return res.status(409).json({ success: false, message: "This payment is settled or needs support review. Do not pay again." });
+      }
+
       // Idempotency / duplicate-payment guard: reuse an existing
       // in-flight (pending/processing) payment for this booking instead
       // of spawning a second one every time the user re-opens the
@@ -340,14 +351,14 @@ export async function verifyPayment(req, res, next) {
     if (!paymentId || !mongoose.isValidObjectId(paymentId)) {
       return res.status(400).json({ success: false, message: "A valid paymentId is required" });
     }
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+    if (![razorpay_order_id, razorpay_payment_id, razorpay_signature].every(v => typeof v === "string" && v.length)) {
       return res.status(400).json({
         success: false,
         message: "razorpay_order_id, razorpay_payment_id and razorpay_signature are required",
       });
     }
 
-    const payment = await Payment.findById(paymentId);
+    let payment = await Payment.findById(paymentId);
     if (!payment || payment.user.toString() !== req.user._id.toString()) {
       return res.status(404).json({ success: false, message: "Payment not found" });
     }
@@ -381,12 +392,7 @@ export async function verifyPayment(req, res, next) {
     });
 
     if (!valid) {
-      payment.paymentStatus = "failed";
-      payment.statusReason = "Signature verification failed";
-      await payment.save();
-
-      await Booking.findByIdAndUpdate(payment.booking, { paymentStatus: "failed" });
-
+      // An untrusted browser response cannot change a valid payment's state.
       logAuditAction(req, {
         action: AUDIT_ACTIONS.PAYMENT_FAILED,
         resourceType: AUDIT_RESOURCE_TYPES.PAYMENT,
@@ -395,38 +401,26 @@ export async function verifyPayment(req, res, next) {
         metadata: { bookingId: payment.booking, reason: "signature_verification_failed" },
       });
 
-      notifyPaymentEvent({
-        recipientId: payment.user,
-        room: ROOMS.user(payment.user.toString()),
-        event: SOCKET_EVENTS.PAYMENT_FAILED,
-        type: NOTIFICATION_TYPES.PAYMENT_FAILED,
-        title: "Payment failed",
-        message: "We couldn't verify your payment. Please try again.",
-        data: { bookingId: payment.booking, paymentId: payment._id },
-      });
-
       return res.status(400).json({ success: false, message: "Payment verification failed" });
     }
 
-    await withTransaction(async (session) => {
-      payment.paymentStatus = "paid";
-      payment.transactionId = razorpay_payment_id;
-      payment.paymentGateway = "razorpay";
-      payment.paidAt = new Date();
+    // A successful checkout signature alone does not confirm capture.
+    let entity;
+    try {
+      entity = await getRazorpayClient().payments.fetch(razorpay_payment_id);
+    } catch {
+      return res.status(503).json({ success: false, message: "Confirmation unavailable. Check payment status before retrying." });
+    }
+    if (entity?.id !== razorpay_payment_id || !matchesCapture(payment, entity)) {
+      return res.status(409).json({ success: false, message: "Payment capture is not confirmed. Check status before retrying." });
+    }
 
-      // Phase 5B-1: commission is calculated in the SAME write as the
-      // status flip — skipSave defers persistence to the single
-      // payment.save() below so status + commission land atomically.
-      await calculateAndApplyCommission(payment, { session, skipSave: true });
-
-      await payment.save({ session: session || undefined });
-
-      await Booking.findByIdAndUpdate(
-        payment.booking,
-        { paymentStatus: "paid", paymentId: payment._id },
-        { session: session || undefined }
-      );
-    });
+    payment = await finishPayment(paymentId, { transactionId: entity.id });
+    if (!payment) {
+      const latest = await Payment.findById(paymentId);
+      if (latest?.paymentStatus === "paid") return res.status(200).json({ success: true, payment: latest });
+      return res.status(409).json({ success: false, message: "Payment changed. Refresh the booking." });
+    }
 
     logAuditAction(req, {
       action: AUDIT_ACTIONS.PAYMENT_VERIFIED,
@@ -496,12 +490,14 @@ export async function razorpayWebhook(req, res) {
     const event = req.body?.event;
     const entity = req.body?.payload?.payment?.entity;
 
-    if (!entity) {
+    if (!["payment.captured", "payment.failed"].includes(event) ||
+        typeof entity?.order_id !== "string" || !entity.order_id ||
+        typeof entity.id !== "string" || !entity.id) {
       // Nothing actionable — acknowledge so Razorpay doesn't retry forever.
       return res.status(200).json({ success: true });
     }
 
-    const payment = await Payment.findOne({ gatewayOrderId: entity.order_id });
+    const payment = await Payment.findOne({ gatewayOrderId: entity.order_id, paymentMethod: "online" });
     if (!payment) {
       // Order not created through our API (or already cleaned up) — ack and move on.
       return res.status(200).json({ success: true });
@@ -520,18 +516,15 @@ export async function razorpayWebhook(req, res) {
       // payment as failed with a reason, leave the booking untouched, and acknowledge
       // so Razorpay does not retry. The captured funds need manual reconciliation,
       // because no automated refund flow exists yet.
-      const expectedPaise = Math.round(Number(payment.amount) * 100);
-      const amountMatches = Number(entity.amount) === expectedPaise;
-      const currencyMatches = String(entity.currency || "INR") === String(payment.currency || "INR");
-
-      if (!amountMatches || !currencyMatches) {
+      if (entity.status !== "captured") return res.status(200).json({ success: true });
+      if (!matchesCapture(payment, entity)) {
         logger.error("Razorpay captured amount/currency does not match the stored payment — payment NOT marked paid; manual reconciliation required", {
           requestId: req.requestId,
           service: "razorpay",
           paymentId: String(payment._id),
         });
 
-        await Payment.updateOne(
+        const mismatch = await Payment.updateOne(
           { _id: payment._id, paymentStatus: { $in: ["pending", "processing"] } },
           {
             $set: {
@@ -543,6 +536,7 @@ export async function razorpayWebhook(req, res) {
           }
         );
 
+        if (!mismatch.modifiedCount) return res.status(200).json({ success: true });
         logAuditAction(req, {
           action: AUDIT_ACTIONS.PAYMENT_FAILED,
           resourceType: AUDIT_RESOURCE_TYPES.PAYMENT,
@@ -554,25 +548,14 @@ export async function razorpayWebhook(req, res) {
         return res.status(200).json({ success: true, received: true });
       }
 
-      await withTransaction(async (session) => {
-        payment.paymentStatus = "paid";
-        payment.transactionId = entity.id;
-        payment.paymentGateway = "razorpay";
-        payment.paidAt = new Date();
-
-        // Phase 5B-1: same commission service as verifyPayment/cash —
-        // idempotent, so a redelivered webhook for an already-paid,
-        // already-calculated payment (guarded above too) never double-charges.
-        await calculateAndApplyCommission(payment, { session, skipSave: true });
-
-        await payment.save({ session: session || undefined });
-
-        await Booking.findByIdAndUpdate(
-          payment.booking,
-          { paymentStatus: "paid", paymentId: payment._id },
-          { session: session || undefined }
-        );
-      });
+      const settled = await finishPayment(payment._id, { transactionId: entity.id });
+      if (!settled) {
+        const latest = await Payment.findById(payment._id);
+        if (latest?.transactionId !== entity.id || latest?.paymentStatus !== "paid") {
+          logger.error("Late gateway capture requires manual reconciliation", { paymentId: String(payment._id) });
+        }
+        return res.status(200).json({ success: true });
+      }
 
       // Webhook requests are unauthenticated (no req.user) by design —
       // logAuditAction(req, ...) still captures the caller's IP while
@@ -597,11 +580,9 @@ export async function razorpayWebhook(req, res) {
         data: { bookingId: payment.booking, paymentId: payment._id, amount: payment.amount },
       });
     } else if (event === "payment.failed") {
-      payment.paymentStatus = "failed";
-      payment.statusReason = "Gateway reported payment.failed";
-      await payment.save();
-
-      await Booking.findByIdAndUpdate(payment.booking, { paymentStatus: "failed" });
+      if (entity.status !== "failed" || !await finishPayment(payment._id, { failed: true })) {
+        return res.status(200).json({ success: true });
+      }
 
       logAuditAction(req, {
         action: AUDIT_ACTIONS.PAYMENT_FAILED,
@@ -659,7 +640,7 @@ export async function markCashCollected(req, res, next) {
       return res.status(400).json({ success: false, message: "Invalid paymentId" });
     }
 
-    const payment = await Payment.findById(paymentId);
+    let payment = await Payment.findById(paymentId);
     if (!payment) {
       return res.status(404).json({ success: false, message: "Payment not found" });
     }
@@ -697,24 +678,10 @@ export async function markCashCollected(req, res, next) {
       });
     }
 
-    await withTransaction(async (session) => {
-      payment.paymentStatus = "paid";
-      payment.paidAt = new Date();
-
-      // Phase 5B-1: worker has now collected the full cash amount from
-      // the customer — calculate the commission KaamSetu is owed and
-      // record it as "due" (settlement itself is Phase 5B-3), in the
-      // same write as the status flip.
-      await calculateAndApplyCommission(payment, { session, skipSave: true });
-
-      await payment.save({ session: session || undefined });
-
-      await Booking.findByIdAndUpdate(
-        booking._id,
-        { paymentStatus: "paid", paymentId: payment._id },
-        { session: session || undefined }
-      );
-    });
+    payment = await finishPayment(paymentId);
+    if (!payment) {
+      return res.status(409).json({ success: false, message: "Cash already collected or booking changed. Refresh the booking." });
+    }
 
     logAuditAction(req, {
       action: AUDIT_ACTIONS.CASH_PAYMENT_CONFIRMED,
@@ -860,7 +827,7 @@ export async function getPaymentsForBooking(req, res, next) {
 
     const payments = await Payment.find({ booking: booking._id }).sort({ createdAt: -1 });
 
-    res.status(200).json({ success: true, count: payments.length, payments });
+    res.status(200).json({ success: true, onlineAvailable: isRazorpayConfigured(), count: payments.length, payments });
   } catch (error) {
     next(error);
   }

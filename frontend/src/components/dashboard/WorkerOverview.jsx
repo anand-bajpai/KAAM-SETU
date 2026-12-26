@@ -5,7 +5,8 @@ import * as earningsService from "../../services/earningsService";
 import { useSocket } from "../../context/SocketContext";
 import { SOCKET_EVENTS } from "../../constants/socketEvents";
 import { AreaTrendChart, DonutChart } from "./charts";
-import { GradientStat, Panel, Skeleton, formatMoney } from "./ui";
+import { GradientStat, Panel, Skeleton } from "./ui";
+import { formatMoney } from "./format";
 import { cn } from "../../utils/cn";
 
 const STATUS_STYLE = {
@@ -63,7 +64,6 @@ function WorkerOverview({ user, status, copy, isAvailable, updating, error, onTo
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -74,7 +74,6 @@ function WorkerOverview({ user, status, copy, isAvailable, updating, error, onTo
       socket.off(SOCKET_EVENTS.PAYMENT_SUCCESS, load);
       socket.off(SOCKET_EVENTS.PAYMENT_CASH_COLLECTED, load);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socket]);
 
   const series = useMemo(() => buildSeries(rows), [rows]);

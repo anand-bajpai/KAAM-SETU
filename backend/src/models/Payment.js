@@ -108,6 +108,7 @@ const paymentSchema = new mongoose.Schema(
 // enforced at the controller level (not a hard unique index), since a
 // failed online attempt should be retryable with a fresh Payment doc.
 paymentSchema.index({ booking: 1, createdAt: -1 });
+paymentSchema.index({ gatewayOrderId: 1 }, { sparse: true });
 paymentSchema.index({ user: 1, createdAt: -1 });
 paymentSchema.index({ worker: 1, createdAt: -1 });
 

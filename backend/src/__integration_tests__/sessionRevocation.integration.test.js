@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import express from "express";
 import cookieParser from "cookie-parser";
 import mongoose from "mongoose";
+import { connectTestDatabase } from "./support/testDatabase.js";
 import User from "../models/User.js";
 import authRouter from "../routes/auth.routes.js";
 import { hashSecret } from "../utils/tokens.js";
@@ -77,7 +78,7 @@ async function login(email, password = PASSWORD) {
 before(async () => {
   if (skip) return;
   assertTestDatabase(TEST_URI);
-  await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 10000 });
+  await connectTestDatabase(TEST_URI);
 
   users.main = await User.create({
     name: "Revocation Main",
@@ -174,4 +175,14 @@ test("reset-password revokes an access token issued before the reset", { skip },
   assert.equal((await call("GET", "/auth/me", { token: beforeReset })).status, 401, "pre-reset token must be refused");
   const afterReset = await login(users.other.email, NEW_PASSWORD);
   assert.equal((await call("GET", "/auth/me", { token: afterReset })).status, 200);
+});
+
+test("two simultaneous password resets with one link have exactly one winner", { skip }, async () => {
+  const raw = crypto.randomBytes(32).toString("hex");
+  await User.updateOne({ _id: users.other._id }, { $set: {
+    passwordResetTokenHash: hashSecret(raw), passwordResetExpires: new Date(Date.now() + 600000),
+  } });
+  const responses = await Promise.all(["First-change-123", "Second-change-123"].map(password =>
+    call("POST", "/auth/reset-password", { body: { token: raw, password, confirmPassword: password } })));
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 400]);
 });

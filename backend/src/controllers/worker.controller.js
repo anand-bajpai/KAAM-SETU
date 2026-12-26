@@ -715,7 +715,7 @@ export async function uploadMyDocument(req, res, next) {
           uploadedAt: new Date(),
         },
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true }
+      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true, runValidators: true }
     );
 
     logAuditAction(req, {

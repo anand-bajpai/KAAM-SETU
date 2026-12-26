@@ -1,3 +1,4 @@
+import { isSmsConfigured } from "../services/sms.service.js";
 import { Router } from "express";
 import { protect, authorize } from "../middleware/auth.js";
 import { uploadSinglePhoto } from "../middleware/upload.js";
@@ -27,6 +28,9 @@ import {
 } from "../controllers/auth.controller.js";
 
 const router = Router();
+
+// Advertise available methods without exposing provider configuration.
+router.get("/options", (_req, res) => res.json({ phoneOtp: isSmsConfigured(), google: Boolean(process.env.GOOGLE_CLIENT_ID) }));
 
 // Public — rate-limited (spec section 29): registration counts every
 // successful account created (that IS the abuse vector), login only

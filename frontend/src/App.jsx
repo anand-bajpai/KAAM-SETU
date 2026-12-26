@@ -3,9 +3,9 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 import MainLayout from "./layouts/MainLayout";
 import Home from "./pages/Home/Home";
-import { AuthProvider } from "./context/AuthContext";
-import { SocketProvider } from "./context/SocketContext";
-import { LocationProvider } from "./context/LocationContext";
+import { AuthProvider } from "./context/AuthProvider";
+import { SocketProvider } from "./context/SocketProvider";
+import { LocationProvider } from "./context/LocationProvider";
 import useIsMobile from "./hooks/useIsMobile";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import BookingDetailRoute from "./mobile/BookingDetailRoute";
@@ -14,8 +14,7 @@ import { LanguageProvider } from "./mobile/i18n/LanguageProvider.jsx";
 
 // Route-level code splitting: each page is its own chunk, loaded on first visit.
 // (Home stays eager so the landing page paints without an extra round trip.)
-const Login = lazy(() => import("./pages/Auth/Login"));
-const Register = lazy(() => import("./pages/Auth/Register"));
+const MobileRegister = lazy(() => import("./mobile/MobileRegister"));
 const RegisterWorker = lazy(() => import("./pages/Auth/RegisterWorker"));
 const Unauthorized = lazy(() => import("./pages/Auth/Unauthorized"));
 const VerifyEmail = lazy(() => import("./pages/Auth/VerifyEmail"));
@@ -85,18 +84,18 @@ function App() {
 
               {/* Auth */}
               <Route path="/login" element={mobileOnly(<MobileLogin />)} />
-              {/* On phones, "create account" is the same phone-number sign-in: an account is made on first verify. */}
-              <Route path="/register" element={mobileOnly(<MobileLogin />)} />
+              <Route path="/register" element={mobileOnly(<MobileRegister />)} />
+              <Route path="/password-login" element={mobileOnly(<MobileStaffLogin staff={false} />)} />
               <Route path="/register-worker" element={mobileOnly(<GuestOnly><RegisterWorker /></GuestOnly>)} />
 
               {/* Mobile customer app (phone only). */}
               <Route path="/language" element={mobileOnly(<LanguageScreen />, "/login")} />
               <Route path="/otp" element={mobileOnly(<MobileOtp />, "/login")} />
               <Route path="/role" element={mobileOnly(<RoleChoice />, "/login")} />
-              {/* Staff sign in with email and password. Phones only; desktop keeps /login. */}
+              {/* Staff sign in with email and password. Available from the phone sign-in screen. */}
               <Route path="/staff-login" element={mobileOnly(<MobileStaffLogin />, "/login")} />
               <Route path="/welcome" element={mobileOnly(<Welcome />, "/login")} />
-              {/* Google sends the person back here. Not limited to phones, so the return always lands. */}
+              {/* Keep the Google callback in the same mobile flow as sign-in. */}
               <Route path="/google-callback" element={mobileOnly(<GoogleCallback />)} />
               <Route
                 path="/location-setup"
@@ -128,9 +127,9 @@ function App() {
               <Route path="/unauthorized" element={mobileOnly(<Unauthorized />)} />
 
               {/* PHASE 10B — email verification / password reset */}
-              <Route path="/verify-email" element={mobileOnly(<VerifyEmail />)} />
-              <Route path="/forgot-password" element={mobileOnly(<ForgotPassword />)} />
-              <Route path="/reset-password" element={mobileOnly(<ResetPassword />)} />
+              <Route path="/verify-email" element={<VerifyEmail />} />
+              <Route path="/forgot-password" element={<ForgotPassword />} />
+              <Route path="/reset-password" element={<ResetPassword />} />
               {/* Phones: a customer's password and profile screens are the app's own
                   (/app/profile), not these web pages. Workers keep theirs. */}
               <Route

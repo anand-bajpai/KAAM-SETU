@@ -5,6 +5,7 @@ import http from "node:http";
 import express from "express";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
+import { connectTestDatabase } from "./support/testDatabase.js";
 import User from "../models/User.js";
 import Category from "../models/Category.js";
 import authRouter from "../routes/auth.routes.js";
@@ -55,7 +56,7 @@ async function post(path, body, token) {
 before(async () => {
   if (skip) return;
   assertTestDatabase(TEST_URI);
-  await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 10000 });
+  await connectTestDatabase(TEST_URI);
 
   const admin = await User.create({
     name: "Email Test Admin",

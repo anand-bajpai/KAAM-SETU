@@ -2,101 +2,54 @@ import { useState } from "react";
 import * as paymentService from "../../services/paymentService";
 import { loadRazorpayScript } from "../../utils/loadRazorpayScript";
 import { useAuth } from "../../context/AuthContext";
+import { useI18n } from "../../mobile/i18n/useI18n";
 
-const PAYMENT_STATUS_LABEL = {
-  pending: "Pending",
-  processing: "Processing",
-  paid: "Paid",
-  failed: "Failed",
-  cancelled: "Cancelled",
-  refunded: "Refunded",
-};
-
-const PAYMENT_STATUS_BADGE = {
-  pending: "bg-amber-100 text-amber-800",
-  processing: "bg-blue-100 text-blue-800",
-  paid: "bg-green-100 text-green-800",
-  failed: "bg-red-100 text-red-800",
-  cancelled: "bg-slate-200 text-slate-600",
-  refunded: "bg-slate-200 text-slate-600",
-};
-
-/**
- * Payment method selection + status display for a single COMPLETED
- * booking. Only rendered once a booking is completed and priced —
- * see spec section 18: payment always follows completion, for both
- * cash and online.
- *
- * Amount is never entered here — it's whatever the backend derived
- * from booking.price when the Payment record was created; this
- * component only ever displays it back.
- */
-function PaymentSection({ booking, onBookingUpdated }) {
+function PaymentSection({ booking, onBookingUpdated, onRefresh, onlineAvailable = false }) {
   const { user } = useAuth();
+  const { t } = useI18n();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
 
-  if (booking.status !== "completed") return null;
+  if (booking.status !== "completed" || !(booking.price > 0)) return null;
 
-  const paymentMethod = booking.paymentMethod;
-  const paymentStatus = booking.paymentStatus || "pending";
+  const status = booking.paymentStatus || "pending";
+  const settled = status === "paid" || status === "refunded";
+  const choose = !settled && (!booking.paymentMethod || ["cancelled", "failed"].includes(status));
+  const resume = !settled && booking.paymentMethod === "online" && status === "processing";
 
-  const patchBooking = (patch) => onBookingUpdated({ ...booking, ...patch });
+  // Only state returned by the API can confirm a payment or reopen a failed attempt.
+  function syncPayment(payment) {
+    onBookingUpdated({
+      ...booking, paymentMethod: payment.paymentMethod, paymentStatus: payment.paymentStatus,
+      paymentId: payment._id, totalAmount: payment.amount,
+    }, payment);
+  }
 
-  const handleCash = async () => {
+  async function start(method) {
+    if (submitting || checking) return;
     setError("");
     setSubmitting(true);
     try {
-      const { payment } = await paymentService.createPayment({
-        bookingId: booking._id,
-        paymentMethod: "cash",
-      });
-      patchBooking({
-        paymentMethod: "cash",
-        paymentStatus: payment.paymentStatus,
-        paymentId: payment._id,
-        totalAmount: payment.amount,
-      });
-    } catch (err) {
-      setError(err?.response?.data?.message || "Could not start cash payment.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleOnline = async () => {
-    setError("");
-    setSubmitting(true);
-    try {
-      const { payment, order } = await paymentService.createPayment({
-        bookingId: booking._id,
-        paymentMethod: "online",
-      });
-
-      patchBooking({
-        paymentMethod: "online",
-        paymentStatus: payment.paymentStatus, // "processing"
-        paymentId: payment._id,
-        totalAmount: payment.amount,
-      });
-
-      const scriptLoaded = await loadRazorpayScript();
-      if (!scriptLoaded || !window.Razorpay) {
-        setError("Could not load the payment gateway. Please try again.");
+      // A blocked script must not leave the booking locked to an online order.
+      if (method === "online" && (!await loadRazorpayScript() || !window.Razorpay)) {
+        throw new Error("Checkout unavailable");
+      }
+      const { payment, order } = await paymentService.createPayment({ bookingId: booking._id, paymentMethod: method });
+      syncPayment(payment);
+      if (method === "cash") {
         setSubmitting(false);
         return;
       }
+      if (!order?.id || !order.key) throw new Error("Checkout unavailable");
 
       const checkout = new window.Razorpay({
-        key: order.key,
-        amount: order.amount,
-        currency: order.currency,
-        order_id: order.id,
-        name: "KaamSetu",
-        description: `Payment for ${booking.category} service`,
+        key: order.key, amount: order.amount, currency: order.currency, order_id: order.id,
+        name: "KaamSetu", description: booking.category,
         prefill: { name: user?.name, contact: user?.phone },
         theme: { color: "#0f172a" },
         handler: async (response) => {
+          setChecking(true);
           try {
             const { payment: verified } = await paymentService.verifyPayment({
               paymentId: payment._id,
@@ -104,91 +57,59 @@ function PaymentSection({ booking, onBookingUpdated }) {
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
             });
-            patchBooking({ paymentStatus: verified.paymentStatus });
-          } catch (err) {
-            setError(err?.response?.data?.message || "Payment verification failed.");
-            patchBooking({ paymentStatus: "failed" });
+            syncPayment(verified);
+            setChecking(false);
+          } catch {
+            // The gateway may already have captured the money. Never offer
+            // another charge until the server confirms the outcome.
+            setError(t("pay.unconfirmed"));
           } finally {
             setSubmitting(false);
           }
         },
-        modal: {
-          ondismiss: () => setSubmitting(false),
-        },
+        modal: { ondismiss: () => setSubmitting(false) },
       });
-
       checkout.on("payment.failed", () => {
-        setError("Payment failed. You can try again.");
-        patchBooking({ paymentStatus: "failed" });
-        setSubmitting(false);
+        setError(t("pay.attemptFailed"));
+        onRefresh?.();
       });
-
       checkout.open();
     } catch (err) {
-      setError(err?.response?.data?.message || "Could not start online payment.");
+      setError(err?.response?.data?.message || t("pay.startError"));
       setSubmitting(false);
     }
-  };
+  }
 
+  const button = "min-h-11 flex-1 rounded-xl px-3 py-2.5 text-sm font-semibold disabled:opacity-50";
   return (
-    <div className="mt-3 border-t border-slate-100 pt-3">
-      <div className="mb-2 flex items-center justify-between">
-        <p className="text-sm font-medium text-slate-700">Payment</p>
-        {booking.totalAmount != null && (
-          <p className="text-sm text-slate-600">₹{booking.totalAmount}</p>
-        )}
+    <div className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium text-slate-600">{choose ? t("pay.amount") : t("payment." + status)}</span>
+        <strong className="text-lg text-navy-800">₹{booking.totalAmount ?? booking.price}</strong>
       </div>
-
-      {!paymentMethod || paymentStatus === "failed" ? (
-        <div>
-          {paymentStatus === "failed" && (
-            <p className="mb-2 text-xs text-red-600">
-              {paymentMethod === "online" ? "Online payment failed." : "Payment failed."} Choose a method to try again.
-            </p>
+      {choose && status === "failed" && <p className="mt-2 text-sm text-red-700">{t("pay.attemptFailed")}</p>}
+      {!settled && !checking && (choose || resume) && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {choose && (
+            <button type="button" onClick={() => start("cash")} disabled={submitting}
+              className={button + " border border-slate-300 text-navy-800"}>{t("pay.cash")}</button>
           )}
-          <div className="flex gap-2">
-            <button
-              onClick={handleCash}
-              disabled={submitting}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
-            >
-              Pay with Cash
-            </button>
-            <button
-              onClick={handleOnline}
-              disabled={submitting}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800 disabled:opacity-60"
-            >
-              {submitting ? "…" : "Pay Online"}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={`rounded-full px-3 py-1 text-xs font-medium ${PAYMENT_STATUS_BADGE[paymentStatus] || ""}`}
-          >
-            {PAYMENT_STATUS_LABEL[paymentStatus] || paymentStatus}
-          </span>
-          <span className="text-xs text-slate-500 capitalize">via {paymentMethod}</span>
-
-          {paymentMethod === "cash" && paymentStatus === "pending" && (
-            <span className="text-xs text-slate-500">You will pay the worker directly after the service.</span>
-          )}
-
-          {paymentMethod === "online" && paymentStatus === "processing" && (
-            <button
-              onClick={handleOnline}
-              disabled={submitting}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800 disabled:opacity-60"
-            >
-              {submitting ? "…" : "Complete payment"}
-            </button>
+          {onlineAvailable && (
+            <button type="button" onClick={() => start("online")} disabled={submitting}
+              className={button + " bg-navy-800 text-white"}>{resume ? t("pay.resume") : t("pay.online")}</button>
           )}
         </div>
       )}
-
-      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      {booking.paymentMethod === "cash" && status === "pending" && (
+        <p className="mt-2 text-sm text-slate-600">{t("pay.waitCash")}</p>
+      )}
+      {resume && !onlineAvailable && !error && <p role="status" className="mt-2 text-sm text-slate-700">{t("pay.unconfirmed")}</p>}
+      {!settled && error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+      {!settled && onRefresh && !submitting && (checking || booking.paymentMethod || error) && (
+        <button type="button" onClick={onRefresh} className="mt-2 py-2 text-sm font-semibold text-navy-800 underline">
+          {t("pay.check")}
+        </button>
+      )}
     </div>
   );
 }

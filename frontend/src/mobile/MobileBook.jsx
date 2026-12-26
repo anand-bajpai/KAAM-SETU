@@ -35,13 +35,10 @@ import * as bookingService from "../services/bookingService";
 import * as authService from "../services/authService";
 
 import {
-  loadBookingDraft,
+  bookingSession, loadBookingDraft,
   saveBookingDraft,
   clearBookingDraft,
 } from "../utils/bookingDraft";
-
-const sessionStore = () =>
-  typeof window !== "undefined" ? window.sessionStorage : null;
 
 const STEP_KEY = "kaamsetuBookingStep";
 
@@ -61,7 +58,7 @@ function blurActiveField() {
 }
 
 function MobileBook() {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, user } = useAuth();
   const location = useLocation();
   const { t } = useI18n();
 
@@ -112,13 +109,14 @@ function MobileBook() {
     );
   }
 
-  return <BookingFlow />;
+  return <BookingFlow key={user?._id || user?.id} />;
 }
 
 function BookingFlow() {
   const routeState = useLocation().state || {};
   const { location: userLocation } = useUserLocation();
   const { user, setUser } = useAuth();
+  const owner = user?._id || user?.id;
   const categories = useLocalizedCategories();
   const { t } = useI18n();
   const catalog = useServiceCatalog();
@@ -129,12 +127,12 @@ function BookingFlow() {
   );
 
   const [form, setForm] = useState(() => {
-    const draft = loadBookingDraft(sessionStore()) || {};
+    const draft = loadBookingDraft(bookingSession(), owner) || {};
     const serviceName = routeState.presetServiceName || "";
 
     return {
       category: routeState.presetCategory || draft.category || "",
-      description: draft.description ?? serviceName,
+      description: serviceName || draft.description || "",
       name: user?.name || draft.name || "",
       email: user?.email || draft.email || "",
       address: draft.address ?? userLocation?.area ?? "",
@@ -204,9 +202,9 @@ function BookingFlow() {
 
   useEffect(() => {
     if (!created) {
-      saveBookingDraft(sessionStore(), form);
+      saveBookingDraft(bookingSession(), form, owner);
     }
-  }, [form, created]);
+  }, [form, created, owner]);
 
   const selectedItem =
     items.find((item) => item.slug === form.category) || null;
@@ -377,7 +375,7 @@ function BookingFlow() {
         })
       );
 
-      clearBookingDraft(sessionStore());
+      clearBookingDraft(bookingSession(), owner);
       setCreated(booking);
 
       const back = stepDepth.current;

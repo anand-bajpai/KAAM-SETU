@@ -25,3 +25,13 @@ test("with no page to return to, the role's home is used", () => {
 test("a worker's desktop page is not a phone-app page, so the worker goes to their dashboard", () => {
   assert.equal(returnPathAfterLogin({ pathname: "/user/dashboard" }, WORKER), "/worker/dashboard");
 });
+
+test("login never returns to an OTP challenge, callback or another role's app", () => {
+  for (const pathname of ["/otp", "/register", "/google-callback", "/location-setup", "/staff-login", "/app/../login"]) {
+    assert.equal(returnPathAfterLogin({ pathname }, CUSTOMER), CUSTOMER);
+  }
+  assert.equal(returnPathAfterLogin({ pathname: "/app/book" }, WORKER), WORKER);
+  const booking = "/bookings/123456781234567812345678";
+  assert.equal(returnPathAfterLogin({ pathname: booking }, CUSTOMER), booking);
+  assert.equal(returnPathAfterLogin({ pathname: booking }, WORKER), booking);
+});

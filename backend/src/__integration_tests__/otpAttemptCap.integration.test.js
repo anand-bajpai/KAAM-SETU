@@ -2,8 +2,10 @@ import "./support/isolateFromRedis.js";
 import test, { before, after, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
+import { connectTestDatabase } from "./support/testDatabase.js";
 import User from "../models/User.js";
-import { verifyEmail } from "../controllers/auth.controller.js";
+import OtpChallenge from "../models/OtpChallenge.js";
+import { verifyEmail, requestPhoneOtp, resendLoginOtp, verifyLoginOtp } from "../controllers/auth.controller.js";
 import { hashSecret } from "../utils/tokens.js";
 
 /**
@@ -100,7 +102,7 @@ afterEach(() => mock.restoreAll());
 before(async () => {
   if (skip) return;
   assertTestDatabase(TEST_URI);
-  await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 10000 });
+  await connectTestDatabase(TEST_URI);
 });
 
 after(async () => {
@@ -182,4 +184,35 @@ test("OTP: a verified code is single-use", { skip }, async () => {
   await verifyEmail(fakeReq({ email, otp: REAL_OTP }), fakeRes(), () => {});
   const user = await User.findOne({ email }).select("+otpHash");
   assert.equal(user.otpHash ?? null, null, "OTP hash must be cleared after success");
+});
+
+test("phone OTP resends once under concurrent requests and signs in once", { skip: skip || concurrencySkip }, async t => {
+  Object.assign(process.env, {
+    SMS_PROVIDER: "twilio", TWILIO_ACCOUNT_SID: "AC" + "a".repeat(32),
+    TWILIO_MESSAGING_SERVICE_SID: "MG" + "b".repeat(32), TWILIO_AUTH_TOKEN: "test",
+    SMS_OTP_TEMPLATE: "{code}", JWT_SECRET: "temporary-otp-integration-test-key-only",
+  });
+  const messages = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    messages.push(options.body.get("Body"));
+    return Response.json({ sid: "SM_test", status: "queued" });
+  });
+  async function call(handler, payload) {
+    const res = fakeRes();
+    res.cookie = () => res;
+    await handler(fakeReq(payload), res, error => { throw error; });
+    return res;
+  }
+  const start = await call(requestPhoneOtp, { phone: "9123456780" });
+  assert.equal(start.statusCode, 200);
+  const challengeId = String(start.body.challengeId);
+  await OtpChallenge.updateOne({ _id: challengeId }, { $set: { lastSentAt: new Date(Date.now() - 60000) } });
+  const replies = await Promise.all(Array.from({ length: 6 }, () => call(resendLoginOtp, { challengeId })));
+  assert.deepEqual(replies.map(r => r.statusCode).sort(), [200, 429, 429, 429, 429, 429]);
+  assert.equal(messages.length, 2);
+  const credentials = { challengeId, code: messages[1] };
+  const created = await call(verifyLoginOtp, credentials);
+  assert.equal(created.statusCode, 201);
+  assert.equal(created.body.user.role, "user");
+  assert.equal((await call(verifyLoginOtp, credentials)).statusCode, 400);
 });

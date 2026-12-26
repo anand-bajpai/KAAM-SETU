@@ -1,15 +1,17 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FiArrowLeft } from "react-icons/fi";
+import GoogleOption from "./GoogleOption";
 import { useAuth } from "../context/AuthContext";
-import { homeForRole } from "./mobileRoutes";
+import { returnPathAfterLogin } from "./mobileRoutes";
 import { useI18n } from "./i18n/useI18n";
 
 /**
- * Staff (admin and super admin) sign in with email and password on the phone too.
- * Customers never see this screen; their accounts use a mobile number or Gmail.
+ * Staff and customers with a password use the same authenticated endpoint.
+ * The server determines the role, regardless of the entry screen.
  */
-function MobileStaffLogin() {
+function MobileStaffLogin({ staff = true, google = false }) {
+  const from = useLocation().state?.from;
   const { login } = useAuth();
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -24,7 +26,8 @@ function MobileStaffLogin() {
     setSubmitting(true);
     try {
       const user = await login({ identifier: form.identifier.trim(), password: form.password });
-      navigate(homeForRole(user.role), { replace: true });
+      const target = returnPathAfterLogin(from, user.role);
+      navigate(target, { replace: true, state: target === from?.pathname ? from.state : undefined });
     } catch (err) {
       setError(err?.response?.data?.message || t("staffLogin.failed"));
       setSubmitting(false);
@@ -38,7 +41,7 @@ function MobileStaffLogin() {
     <div className="flex min-h-[100dvh] flex-col bg-white px-5 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))]">
       <div className="flex items-center">
         <Link
-          to="/login"
+          to={staff ? "/login" : "/welcome"} state={{ from }}
           aria-label={t("login.backAria")}
           className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 text-navy-800"
         >
@@ -47,18 +50,18 @@ function MobileStaffLogin() {
       </div>
 
       <div className="mt-6">
-        <h1 className="font-display text-2xl font-extrabold text-navy-800">{t("staffLogin.title")}</h1>
-        <p className="mt-1 text-sm text-slate-500">{t("staffLogin.sub")}</p>
+        <h1 className="font-display text-2xl font-extrabold text-navy-800">{staff ? t("staffLogin.title") : t("common.login")}</h1>
+        <p className="mt-1 text-sm text-slate-500">{staff ? t("staffLogin.sub") : t("login.passwordHint")}</p>
       </div>
 
       <form className="mt-8 space-y-4" onSubmit={submit}>
         <div>
           <label htmlFor="staff-email" className="mb-1.5 block text-sm font-semibold text-slate-700">
-            {t("staffLogin.email")}
+            {staff ? t("staffLogin.email") : t("login.identifier")}
           </label>
           <input
             id="staff-email"
-            type="email"
+            type={staff ? "email" : "text"}
             inputMode="email"
             autoComplete="username"
             autoCapitalize="none"
@@ -98,12 +101,16 @@ function MobileStaffLogin() {
           {submitting ? t("staffLogin.submitting") : t("staffLogin.submit")}
         </button>
       </form>
+      {google && <GoogleOption from={from} className="mt-4" />}
 
-      <p className="mt-auto pt-10 text-center text-sm text-slate-600">
-        <Link to="/login" className="inline-block py-2 font-semibold text-navy-800 underline">
-          {t("staffLogin.customer")}
-        </Link>
-      </p>
+      <div className="mt-6 flex flex-col items-center gap-3 text-sm font-semibold text-navy-800">
+        <Link to="/forgot-password" className="py-2 underline">{t("login.forgot")}</Link>
+        {staff ? (
+          <Link to="/login" state={{ from }} className="py-2">{t("common.login")}</Link>
+        ) : (
+          <Link to="/register" state={{ from }} className="py-2">{t("register.submit")}</Link>
+        )}
+      </div>
     </div>
   );
 }

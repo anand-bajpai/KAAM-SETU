@@ -5,7 +5,8 @@ import * as dashboardService from "../../services/dashboardService";
 import DashboardKpiCards from "./DashboardKpiCards";
 import FinancialBarList from "./FinancialBarList";
 import { AreaTrendChart, DonutChart, SegmentBar } from "./charts";
-import { MiniStat, Panel, Skeleton, formatCount, formatMoneyCompact } from "./ui";
+import { MiniStat, Panel, Skeleton } from "./ui";
+import { formatCount, formatMoneyCompact } from "./format";
 import { BOOKING_STATUS_COLOR, BOOKING_STATUS_LABEL } from "./bookingStatus";
 import { COMPLAINT_STATUS_COLOR, COMPLAINT_STATUS_LABEL } from "./complaintStatus";
 

@@ -7,7 +7,8 @@ import {
 import * as bookingService from "../../services/bookingService";
 import * as earningsService from "../../services/earningsService";
 import * as complaintService from "../../services/complaintService";
-import { Panel, Tabs, formatMoney } from "./ui";
+import { Panel, Tabs } from "./ui";
+import { formatMoney } from "./format";
 import { BOOKING_STATUS_BADGE, BOOKING_STATUS_LABEL, formatScheduledFor } from "./bookingStatus";
 import MyComplaintsPanel from "./MyComplaintsPanel";
 import ReviewList from "../reviews/ReviewList";

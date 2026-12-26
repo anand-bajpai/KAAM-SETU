@@ -2,6 +2,7 @@ import "./support/isolateFromRedis.js";
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
+import { connectTestDatabase } from "./support/testDatabase.js";
 import User from "../models/User.js";
 import Booking from "../models/Booking.js";
 import * as bookingController from "../controllers/booking.controller.js";
@@ -70,7 +71,7 @@ let delhiWorker;
 before(async () => {
   if (skip) return;
   assertTestDatabase(TEST_URI);
-  await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 10000 });
+  await connectTestDatabase(TEST_URI);
 
   const stamp = Date.now();
   const customer = await User.create({

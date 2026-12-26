@@ -30,6 +30,7 @@ function MobileOtp() {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [resending, setResending] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [staffBlocked, setStaffBlocked] = useState(false);
   const [cooldown, setCooldown] = useState(state.resendInSeconds ?? DEFAULT_RESEND_SECONDS);
@@ -84,11 +85,13 @@ function MobileOtp() {
   };
 
   const resend = async () => {
-    if (cooldown > 0) return;
+    if (cooldown > 0 || resending || verifying) return;
+    setResending(true);
     setError("");
     setNotice("");
     try {
       const data = await authService.resendLoginOtp(challengeId);
+      setCode("");
       setChallengeId(data.challengeId);
       setMaskedTarget(data.maskedTarget);
       setCooldown(data.resendInSeconds ?? DEFAULT_RESEND_SECONDS);
@@ -97,10 +100,12 @@ function MobileOtp() {
       const retry = err?.response?.data?.retryAfterSeconds;
       if (retry) setCooldown(retry);
       setError(err?.response?.data?.message || t("otp.failed"));
+    } finally {
+      setResending(false);
     }
   };
 
-  const changeOption = () => navigate(state.kind === "google" ? "/welcome" : "/login", { replace: true });
+  const changeOption = () => navigate(state.kind === "google" ? "/welcome" : "/login", { replace: true, state: { from } });
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-white px-5 pb-8 pt-[calc(1rem+env(safe-area-inset-top))]">
@@ -130,7 +135,7 @@ function MobileOtp() {
           placeholder={t("otp.placeholder")}
           value={code}
           onChange={handleChange}
-          disabled={verifying}
+          disabled={resending || verifying}
           aria-invalid={Boolean(error)}
           className={`w-full rounded-2xl border border-slate-300 bg-white px-4 py-4 text-center font-display text-2xl font-bold text-navy-800 outline-none placeholder:text-base placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:border-navy-600 disabled:opacity-60 ${code ? "tracking-[0.5em]" : ""}`}
         />
@@ -146,7 +151,7 @@ function MobileOtp() {
         <button
           type="button"
           onClick={() => submit(code)}
-          disabled={verifying || code.length !== CODE_LENGTH}
+          disabled={resending || verifying || code.length !== CODE_LENGTH}
           className="w-full rounded-2xl bg-orange-500 py-4 font-display font-semibold text-white shadow-glow transition disabled:bg-slate-300 disabled:shadow-none"
         >
           {verifying ? t("otp.verifying") : t("otp.verify")}
@@ -157,7 +162,7 @@ function MobileOtp() {
         <button
           type="button"
           onClick={resend}
-          disabled={cooldown > 0}
+          disabled={resending || verifying || cooldown > 0}
           className="font-semibold text-navy-800 disabled:font-normal disabled:text-slate-400"
         >
           {cooldown > 0 ? t("otp.resendIn", { seconds: cooldown }) : t("otp.resend")}

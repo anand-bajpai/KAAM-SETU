@@ -1,6 +1,9 @@
 import mongoose from "mongoose";
 import Notification from "../models/Notification.js";
 
+// Also protect historical notifications written before address redaction.
+const publicFields = "-data.address -data.phone";
+
 /**
  * GET /api/v1/notifications
  * Authenticated — the caller's own notifications, newest first, paginated.
@@ -22,7 +25,7 @@ export async function listMyNotifications(req, res, next) {
     const filter = { recipient: req.user._id, ...(unreadOnly ? { isRead: false } : {}) };
 
     const [notifications, total] = await Promise.all([
-      Notification.find(filter)
+      Notification.find(filter).select(publicFields)
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
@@ -66,7 +69,7 @@ export async function getUnreadCount(req, res, next) {
  */
 export async function listUnreadNotifications(req, res, next) {
   try {
-    const notifications = await Notification.find({ recipient: req.user._id, isRead: false }).sort({
+    const notifications = await Notification.find({ recipient: req.user._id, isRead: false }).select(publicFields).sort({
       createdAt: -1,
     });
 
@@ -95,8 +98,8 @@ export async function markNotificationRead(req, res, next) {
     const notification = await Notification.findOneAndUpdate(
       { _id: id, recipient: req.user._id },
       { isRead: true, readAt: new Date() },
-      { new: true }
-    );
+      { returnDocument: "after" }
+    ).select(publicFields);
 
     if (!notification) {
       return res.status(404).json({ success: false, message: "Notification not found" });

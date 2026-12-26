@@ -5,6 +5,7 @@ import http from "node:http";
 import express from "express";
 import cookieParser from "cookie-parser";
 import mongoose from "mongoose";
+import { connectTestDatabase } from "./support/testDatabase.js";
 import User from "../models/User.js";
 import authRouter from "../routes/auth.routes.js";
 
@@ -74,10 +75,10 @@ async function newUser(label) {
 before(async () => {
   if (skip) return;
   assertTestDatabase(TEST_URI);
-  await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 10000 });
+  await connectTestDatabase(TEST_URI);
 
   const app = express();
-  app.set("trust proxy", true); // lets each test choose its source address via X-Forwarded-For
+  app.set("trust proxy", 1); // lets each test choose its source address via X-Forwarded-For
   app.use(express.json());
   app.use(cookieParser());
   app.use("/api/v1/auth", authRouter);

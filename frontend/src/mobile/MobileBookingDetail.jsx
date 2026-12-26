@@ -3,6 +3,9 @@ import { Link, useParams } from "react-router-dom";
 import { FiPhone, FiCheck, FiAlertCircle, FiMail, FiHelpCircle } from "react-icons/fi";
 import MobileShell from "./MobileShell";
 import TopBar from "./TopBar";
+import { useSocket } from "../context/SocketContext";
+import { SOCKET_EVENTS } from "../constants/socketEvents";
+import PaymentSection from "../components/dashboard/PaymentSection";
 import ReviewForm from "../components/reviews/ReviewForm";
 import * as bookingService from "../services/bookingService";
 import * as paymentService from "../services/paymentService";
@@ -57,6 +60,9 @@ function Row({ label, children }) {
  */
 function MobileBookingDetail() {
   const { bookingId } = useParams();
+  const { socket } = useSocket();
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const [onlineAvailable, setOnlineAvailable] = useState(false);
   const { t, locale } = useI18n();
   const [booking, setBooking] = useState(null);
   const [payments, setPayments] = useState([]);
@@ -71,6 +77,12 @@ function MobileBookingDetail() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setBooking(null);
+    setPayments([]);
+    setOnlineAvailable(false);
+    setHistoryFailed(false);
+    setReviewed(null);
+    setActionError("");
     setError("");
     setFailed(false);
     bookingService
@@ -80,9 +92,12 @@ function MobileBookingDetail() {
         setBooking(b);
         try {
           const res = await paymentService.getPaymentsForBooking(bookingId);
-          if (!cancelled) setPayments(res.payments || []);
+          if (!cancelled) {
+            setPayments(res.payments || []);
+            setOnlineAvailable(res.onlineAvailable === true);
+          }
         } catch {
-          // Payment info is supplementary; the booking itself still renders.
+          if (!cancelled) setHistoryFailed(true);
         }
       })
       .catch((err) => {
@@ -117,6 +132,18 @@ function MobileBookingDetail() {
       cancelled = true;
     };
   }, [booking]);
+
+  useEffect(() => {
+    if (!socket) return undefined;
+    const events = [SOCKET_EVENTS.BOOKING_ACCEPTED, SOCKET_EVENTS.BOOKING_STARTED,
+      SOCKET_EVENTS.BOOKING_CANCELLED, SOCKET_EVENTS.BOOKING_REJECTED, SOCKET_EVENTS.BOOKING_COMPLETED,
+      SOCKET_EVENTS.PAYMENT_SUCCESS, SOCKET_EVENTS.PAYMENT_FAILED, SOCKET_EVENTS.PAYMENT_CASH_COLLECTED];
+    const refresh = (data) => {
+      if (String(data?.bookingId) === bookingId) setReloadKey(k => k + 1);
+    };
+    events.forEach(event => socket.on(event, refresh));
+    return () => events.forEach(event => socket.off(event, refresh));
+  }, [socket, bookingId]);
 
   const canCancel = CANCELLABLE_STATUSES.includes(booking?.status);
   const supportPhoneHref = `tel:${CONTACT.supportPhone.replace(/[^\d+]/g, "")}`;
@@ -218,16 +245,33 @@ function MobileBookingDetail() {
               <h2 id="payment-heading" className="mb-3 font-display text-base font-bold text-navy-800">
                 {t("detail.payment")}
               </h2>
-              {payments.length === 0 ? (
+              {historyFailed ? (
+                <p role="alert" className="text-sm text-red-700">
+                  {t("pay.historyError")}{" "}
+                  <button type="button" className="underline" onClick={() => setReloadKey(k => k + 1)}>{t("common.retry")}</button>
+                </p>
+              ) : !loading && booking.status === "completed" && booking.price > 0 ? (
+                <PaymentSection
+                  key={bookingId}
+                  booking={booking}
+                  onlineAvailable={onlineAvailable}
+                  onRefresh={() => setReloadKey(k => k + 1)}
+                  onBookingUpdated={(updated, payment) => {
+                    setBooking(current => current?._id === updated._id ? updated : current);
+                    setPayments(previous => [payment, ...previous.filter(p => p._id !== payment._id)]);
+                  }}
+                />
+              ) : !loading && payments.length === 0 ? (
                 <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
                   {booking.status === "completed" ? t("detail.noPaymentYet") : t("detail.paymentLater")}
                 </p>
-              ) : (
-                <ul className="space-y-2">
+              ) : null}
+              {payments.length > 0 && (
+                <ul className="mt-3 space-y-2">
                   {payments.map((p) => (
                     <li key={p._id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
                       <span className="text-navy-800">
-                        ₹{p.amount} · <span className="capitalize">{p.paymentMethod}</span>
+                        ₹{p.amount} · {t(`pay.method.${p.paymentMethod}`)}
                       </span>
                       <span className="text-xs font-medium capitalize text-slate-600">
                         {t(`payment.${p.paymentStatus}`)}

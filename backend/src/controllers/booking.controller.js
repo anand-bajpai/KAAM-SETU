@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { isRazorpayConfigured } from "../config/razorpay.js";
 import Booking from "../models/Booking.js";
 import User from "../models/User.js";
 import { cityScopeFilter, canManageCity, applyCityScope } from "../utils/scope.js";
@@ -355,7 +356,7 @@ export async function createBooking(req, res, next) {
     });
 
     // Real-time notification AFTER the DB write succeeded — never before.
-    // Only category/city/schedule/address go out here, no customer name
+    // Only service and scheduling details go out here, no customer address
     // or phone (kept private until the worker actually accepts).
     const bookingSchedule = splitScheduledFor(booking.scheduledFor);
     notifyBookingEvent({
@@ -369,7 +370,6 @@ export async function createBooking(req, res, next) {
         bookingId: booking._id,
         category: booking.category,
         city: booking.city,
-        address: booking.address,
         scheduledDate: bookingSchedule.scheduledDate,
         scheduledTime: bookingSchedule.scheduledTime,
         // Quick jobs also carry the customer's note and the offer deadline, so
@@ -410,7 +410,7 @@ export async function listMyBookings(req, res, next) {
       .populate("worker", bookingWorkerSelect(req.user))
       .sort({ createdAt: -1 });
 
-    res.status(200).json({ success: true, count: bookings.length, bookings });
+    res.status(200).json({ success: true, count: bookings.length, bookings, onlineAvailable: isRazorpayConfigured() });
   } catch (error) {
     next(error);
   }
@@ -665,7 +665,7 @@ export async function acceptBooking(req, res, next) {
     const updated = await Booking.findOneAndUpdate(
       { _id: booking._id, status: "pending", worker: booking.worker },
       { $set: { status: "accepted" } },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!updated) {
@@ -718,8 +718,8 @@ export async function rejectBooking(req, res, next) {
     // acceptBooking above.
     const updated = await Booking.findOneAndUpdate(
       { _id: booking._id, status: "pending", worker: booking.worker },
-      { $set: { status: "rejected", statusReason: req.body.reason } },
-      { new: true }
+      { $set: { status: "rejected", statusReason: req.body?.reason } },
+      { returnDocument: "after" }
     );
 
     if (!updated) {
@@ -739,7 +739,7 @@ export async function rejectBooking(req, res, next) {
       data: { bookingId: updated._id, status: updated.status },
     });
 
-    res.status(200).json({ success: true, booking: updated });
+    res.status(200).json({ success: true, booking: bookingForWorker(updated) });
   } catch (error) {
     next(error);
   }
@@ -770,7 +770,7 @@ export async function startBooking(req, res, next) {
     const updated = await Booking.findOneAndUpdate(
       { _id: booking._id, status: "accepted", worker: booking.worker },
       { $set: { status: "in_progress" } },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!updated) {
@@ -830,7 +830,7 @@ export async function completeBooking(req, res, next) {
     const updated = await Booking.findOneAndUpdate(
       { _id: booking._id, status: "in_progress", worker: booking.worker },
       { $set: setFields },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!updated) {
@@ -876,8 +876,8 @@ export async function cancelBooking(req, res, next) {
     // acceptBooking above.
     const updated = await Booking.findOneAndUpdate(
       { _id: booking._id, status: { $in: ["pending", "accepted"] } },
-      { $set: { status: "cancelled", statusReason: req.body.reason } },
-      { new: true }
+      { $set: { status: "cancelled", statusReason: req.body?.reason } },
+      { returnDocument: "after" }
     );
 
     if (!updated) {

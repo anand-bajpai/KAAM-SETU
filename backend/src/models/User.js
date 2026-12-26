@@ -689,19 +689,11 @@ const userSchema = new mongoose.Schema(
 //
 // ============================================================
 
-userSchema.pre("save", async function (next) {
-  try {
-    // If password has not changed,
-    // don't hash it again.
-    if (!this.isModified("password")) {
-      return next();
-    }
+export const hashPassword = (password) => bcrypt.hash(password, 10);
 
-    this.password = await bcrypt.hash(this.password, 10);
-
-    next();
-  } catch (error) {
-    next(error);
+userSchema.pre("save", async function () {
+  if (this.isModified("password") && this.password) {
+    this.password = await hashPassword(this.password);
   }
 });
 

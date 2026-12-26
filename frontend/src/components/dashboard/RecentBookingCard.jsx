@@ -37,7 +37,6 @@ function RecentBookingCard() {
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -54,7 +53,6 @@ function RecentBookingCard() {
     ];
     events.forEach((event) => socket.on(event, handleUpdate));
     return () => events.forEach((event) => socket.off(event, handleUpdate));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socket]);
 
   if (loading) {

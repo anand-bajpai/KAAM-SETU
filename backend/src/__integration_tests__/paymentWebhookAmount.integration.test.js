@@ -5,9 +5,12 @@ import crypto from "node:crypto";
 import http from "node:http";
 import express from "express";
 import mongoose from "mongoose";
+import { connectTestDatabase } from "./support/testDatabase.js";
 import User from "../models/User.js";
 import Booking from "../models/Booking.js";
 import Payment from "../models/Payment.js";
+import { verifyPayment } from "../controllers/payment.controller.js";
+import { getRazorpayClient } from "../config/razorpay.js";
 import paymentRouter from "../routes/payment.routes.js";
 
 /**
@@ -123,7 +126,7 @@ function capturedEvent(payment, overrides = {}) {
 before(async () => {
   if (skip) return;
   assertTestDatabase(TEST_URI);
-  await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 10000 });
+  await connectTestDatabase(TEST_URI);
   customer = await User.create({
     name: "Webhook Customer",
     email: `wh-cust-${TAG}@test.local`,
@@ -221,4 +224,91 @@ test("webhook: a payment already paid stays paid and a replayed capture changes 
   const second = await Payment.findById(payment._id);
   assert.equal(second.paymentStatus, "paid");
   assert.equal(String(second.paidAt), String(first.paidAt), "replay must not rewrite the paid record");
+});
+
+test("webhook: missing currency cannot be assumed to be INR", { skip }, async () => {
+  const { payment } = await unpaidOnlinePayment();
+  await sendWebhook(capturedEvent(payment, { currency: undefined }));
+  assert.equal((await Payment.findById(payment._id)).paymentStatus, "failed");
+});
+
+test("webhook: parallel captures commit one commission and one success notification", { skip: skip || txnSkip }, async () => {
+  const { payment } = await unpaidOnlinePayment();
+  const event = capturedEvent(payment);
+  const results = await Promise.all(Array.from({ length: 6 }, () => sendWebhook(event)));
+  assert.ok(results.every(r => r.status === 200));
+  const paid = await Payment.findById(payment._id);
+  assert.equal(paid.paymentStatus, "paid");
+  assert.equal(paid.commissionAmount + paid.workerAmount, payment.amount);
+  const notifications = mongoose.connection.collection("notifications");
+  const filter = { "data.paymentId": payment._id, type: "payment_success" };
+  for (let i = 0; i < 40 && !(await notifications.countDocuments(filter)); i++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.equal(await notifications.countDocuments(filter), 1);
+});
+
+test("webhook: a failed attempt can be followed by capture, later failures cannot downgrade it", { skip: skip || txnSkip }, async () => {
+  const { payment, booking } = await unpaidOnlinePayment();
+  const failure = capturedEvent(payment, { status: "failed", id: "pay_attempt_one" });
+  failure.event = "payment.failed";
+  assert.equal((await sendWebhook(failure)).status, 200);
+  assert.equal((await Booking.findById(booking._id)).paymentStatus, "failed");
+  assert.equal((await sendWebhook(capturedEvent(payment))).status, 200);
+  await sendWebhook(failure);
+  assert.equal((await Payment.findById(payment._id)).paymentStatus, "paid");
+  assert.equal((await Booking.findById(booking._id)).paymentStatus, "paid");
+});
+
+test("webhook: a replaced order cannot overwrite the active booking payment", { skip: skip || txnSkip }, async () => {
+  const { payment, booking } = await unpaidOnlinePayment();
+  const active = new mongoose.Types.ObjectId();
+  await Booking.updateOne({ _id: booking._id }, { $set: { paymentId: active } });
+  await sendWebhook(capturedEvent(payment));
+  assert.equal((await Payment.findById(payment._id)).paymentStatus, "processing");
+  assert.equal(String((await Booking.findById(booking._id)).paymentId), String(active));
+});
+
+
+test("checkout waits for a matching capture and tolerates webhook replay", { skip: skip || txnSkip }, async t => {
+  process.env.RAZORPAY_KEY_ID = "rzp_test_local";
+  process.env.RAZORPAY_KEY_SECRET = crypto.randomBytes(24).toString("hex");
+  const { booking, payment } = await unpaidOnlinePayment(520);
+  const event = capturedEvent(payment);
+  const entity = event.payload.payment.entity;
+  let response = { ...entity, status: "authorized" };
+  const fetchPayment = t.mock.method(getRazorpayClient().payments, "fetch", async () => response);
+  async function checkout() {
+    const req = {
+      user: customer,
+      headers: {},
+      body: {
+        paymentId: String(payment._id),
+        razorpay_order_id: entity.order_id,
+        razorpay_payment_id: entity.id,
+        razorpay_signature: sign(entity.order_id + "|" + entity.id, process.env.RAZORPAY_KEY_SECRET),
+      },
+    };
+    const res = {
+      status(code) { this.code = code; return this; },
+      json(data) { this.body = data; return this; },
+    };
+    await verifyPayment(req, res, error => { throw error; });
+    return res;
+  }
+  assert.equal((await checkout()).code, 409);
+  response = { ...entity, amount: entity.amount + 1 };
+  assert.equal((await checkout()).code, 409);
+  assert.equal((await Payment.findById(payment._id)).paymentStatus, "processing");
+  response = entity;
+  const confirmed = await checkout();
+  assert.equal(confirmed.code, 200);
+  assert.equal(confirmed.body.payment.paymentStatus, "paid");
+  assert.equal((await checkout()).code, 200);
+  assert.equal(fetchPayment.mock.callCount(), 3);
+  assert.equal((await sendWebhook(event)).status, 200);
+  const saved = await Payment.findById(payment._id);
+  assert.equal(saved.transactionId, entity.id);
+  assert.equal(saved.workerAmount + saved.commissionAmount, 520);
+  assert.equal((await Booking.findById(booking._id)).paymentStatus, "paid");
 });

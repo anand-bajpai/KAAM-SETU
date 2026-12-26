@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import express from "express";
 import mongoose from "mongoose";
+import { connectTestDatabase } from "./support/testDatabase.js";
 import User from "../models/User.js";
 import workerRouter from "../routes/worker.routes.js";
 import cacheService from "../services/cacheService.js";
-import { closeRedis } from "../config/redis.js";
+import { getRedisClient, isRedisReady, closeRedis } from "../config/redis.js";
 import { CacheKeys, TTL } from "../constants/cacheKeys.js";
 
 /**
@@ -61,7 +62,12 @@ async function getPublicWorkers(query = "") {
 before(async () => {
   if (skip) return;
   assertTestDatabase(TEST_URI);
-  await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 10000 });
+  await connectTestDatabase(TEST_URI);
+  // The cache skips writes until Redis reports ready. Do not race its handshake.
+  getRedisClient();
+  const deadline = Date.now() + 5000;
+  while (!isRedisReady() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.ok(isRedisReady(), "Test Redis did not become ready");
   await User.create({
     name: "Cache Public Worker",
     email: `cache-worker-${Date.now()}@test.local`,

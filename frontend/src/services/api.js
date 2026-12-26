@@ -73,7 +73,7 @@ export function refreshSession() {
 }
 
 // Endpoints where a 401 means "wrong credentials/session", not "token expired".
-const NO_REFRESH_PATHS = ["/auth/login", "/auth/register", "/auth/register-worker", "/auth/refresh", "/auth/logout", "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email", "/auth/resend-verification"];
+const NO_REFRESH_PATHS = ["/auth/google", "/auth/otp/google", "/auth/otp/phone", "/auth/otp/resend", "/auth/otp/verify", "/auth/login", "/auth/register", "/auth/register-worker", "/auth/refresh", "/auth/logout", "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email", "/auth/resend-verification"];
 
 apiClient.interceptors.response.use(
   (response) => response,
@@ -85,21 +85,24 @@ apiClient.interceptors.response.use(
       original &&
       !original._retried &&
       getAccessToken() &&
-      !NO_REFRESH_PATHS.some((path) => (original.url || "").includes(path))
+      !NO_REFRESH_PATHS.includes((original.url || "").split("?")[0])
     ) {
       original._retried = true;
       try {
         await refreshSession();
         return apiClient(original); // re-sent with the new bearer token
-      } catch {
-        setAccessToken(null);
-        emitSessionExpired();
+      } catch (refreshError) {
+        if ([401, 403].includes(refreshError?.response?.status) && refreshError.response.data?.code !== "REFRESH_IN_PROGRESS") {
+          setAccessToken(null);
+          emitSessionExpired();
+        } else {
+          return Promise.reject(refreshError);
+        }
       }
     }
 
     // Centralized error logging hook — extend with toast/analytics later.
     if (import.meta.env.DEV) {
-      // eslint-disable-next-line no-console
       console.error("[API Error]", error?.response?.data || error.message);
     }
     return Promise.reject(error);

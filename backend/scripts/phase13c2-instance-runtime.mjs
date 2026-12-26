@@ -33,6 +33,8 @@ import authRoutes from "../src/routes/auth.routes.js";
 import { initSocket, closeSocketAdapter } from "../src/sockets/index.js";
 import { sendNotification } from "../src/services/notification.service.js";
 import { closeRedis } from "../src/config/redis.js";
+import { createNotificationWorker, closeNotificationWorker } from "../src/workers/notification.worker.js";
+import { closeNotificationQueue } from "../src/queues/notification.queue.js";
 
 const PORT = Number(process.env.PORT);
 if (!PORT) {
@@ -66,7 +68,10 @@ initSocket(httpServer, [process.env.CLIENT_URL || "http://localhost:5173"]);
 
 async function main() {
   await connectDB();
-  httpServer.listen(PORT, () => {
+  const worker = createNotificationWorker();
+  if (!worker) throw new Error("Test requires a notification worker");
+  await worker.waitUntilReady();
+  httpServer.listen(PORT, "127.0.0.1", () => {
     // Structured single-line marker the orchestrator's child_process
     // stdout listener waits for. Never logs MONGO_URI/REDIS_URL/JWT_SECRET.
     console.log(`PHASE13C2_INSTANCE_READY port=${PORT}`);
@@ -82,6 +87,8 @@ process.on("message", async (msg) => {
   if (msg === "shutdown") {
     try {
       await new Promise((resolve) => httpServer.close(resolve));
+      await closeNotificationWorker();
+      await closeNotificationQueue();
       await closeSocketAdapter();
       await closeRedis();
       if (mongoose.connection.readyState !== 0) {
