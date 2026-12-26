@@ -75,7 +75,6 @@ function AdminBookings() {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canManageBookings, params]);
 
   // Any filter change other than page itself should reset back to page 1.

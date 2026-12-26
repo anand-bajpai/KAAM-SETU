@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
+import { connectTestDatabase } from "./support/testDatabase.js";
 import { io as ioClient } from "socket.io-client";
 import User from "../models/User.js";
 import { initSocket, getIO } from "../sockets/index.js";
@@ -59,7 +60,7 @@ function connectWith(token) {
 before(async () => {
   if (skip) return;
   assertTestDatabase(TEST_URI);
-  await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 10000 });
+  await connectTestDatabase(TEST_URI);
   user = await User.create({
     name: "Socket Revocation User",
     email: `sock-${TAG}@test.local`,

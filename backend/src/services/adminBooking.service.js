@@ -230,7 +230,7 @@ function populatedBookingById(id) {
  * overwritten. Returns null when the state moved on.
  */
 async function writeIfStillInState(bookingId, expected, $set) {
-  return Booking.findOneAndUpdate({ _id: bookingId, ...expected }, { $set }, { new: true })
+  return Booking.findOneAndUpdate({ _id: bookingId, ...expected }, { $set }, { returnDocument: "after" })
     .populate("user", "name phone")
     .populate("worker", "name phone workerProfile.city workerProfile.categories workerProfile.rating");
 }
@@ -447,14 +447,19 @@ export async function cancelBookingAsAdmin(actingUser, bookingId, reason) {
   booking.statusReason = updated.statusReason;
   booking.updatedBy = updated.updatedBy;
 
-  if (workerId) {
+  const customerId = booking.user?._id || booking.user;
+  for (const [recipientId, room, message] of [
+    [workerId, ROOMS.worker, "An admin cancelled a booking assigned to you."],
+    [customerId, ROOMS.user, "An admin cancelled your booking."],
+  ]) {
+    if (!recipientId) continue;
     sendNotification({
-      recipientId: workerId,
-      room: ROOMS.worker(workerId.toString()),
+      recipientId,
+      room: room(recipientId.toString()),
       event: SOCKET_EVENTS.BOOKING_CANCELLED,
       type: NOTIFICATION_TYPES.BOOKING_CANCELLED,
       title: "Booking cancelled",
-      message: "An admin cancelled a booking assigned to you.",
+      message,
       data: { bookingId: booking._id, status: booking.status },
     }).catch((error) => {
       logger.error("Notification delivery failed", { event: SOCKET_EVENTS.BOOKING_CANCELLED, error: error.message });

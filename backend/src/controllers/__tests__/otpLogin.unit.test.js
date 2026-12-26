@@ -15,6 +15,7 @@ import { requestPhoneOtp, verifyLoginOtp, login } from "../auth.controller.js";
  * is configured.
  */
 
+delete process.env.SMS_PROVIDER;
 process.env.JWT_SECRET = process.env.JWT_SECRET || "test-secret-for-otp-login";
 
 function mockRes() {
@@ -110,9 +111,11 @@ test("verifyLoginOtp: a wrong code is counted and the response says how many tri
   const challenge = challengeDoc();
   t.mock.method(OtpChallenge, "findById", () => ({ select: async () => challenge }));
   let incremented = false;
-  t.mock.method(OtpChallenge, "updateOne", async (filter, update) => {
+  t.mock.method(OtpChallenge, "findOneAndUpdate", async (filter, update) => {
+    assert.equal(filter.codeHash, challenge.codeHash);
+    assert.equal(filter.attempts.$lt, 5);
     incremented = update.$inc?.attempts === 1;
-    return {};
+    return { attempts: 1 };
   });
 
   const res = mockRes();

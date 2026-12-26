@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { pathToFileURL } from "node:url";
 import mongoose from "mongoose";
 import User from "../models/User.js";
 import Category from "../models/Category.js";
@@ -100,6 +101,6 @@ async function main() {
 }
 
 // Only run when executed directly (keeps DEFAULT_CATEGORIES importable in tests).
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().then(() => process.exit(0)).catch((e) => { console.error("[Seed] failed:", e.message); process.exit(1); });
 }

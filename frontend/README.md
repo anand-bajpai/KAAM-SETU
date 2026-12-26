@@ -16,7 +16,8 @@ management. Talks to the backend in `../backend` over REST + Socket.IO.
 ## Getting Started
 
 ```bash
-npm install
+npm ci
+npm test
 npm run dev       # http://localhost:5173
 npm run build     # production build to dist/
 npm run preview   # preview the production build locally

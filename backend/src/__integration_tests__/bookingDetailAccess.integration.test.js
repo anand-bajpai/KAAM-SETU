@@ -5,6 +5,7 @@ import http from "node:http";
 import express from "express";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
+import { connectTestDatabase } from "./support/testDatabase.js";
 import User from "../models/User.js";
 import Booking from "../models/Booking.js";
 import bookingRouter from "../routes/booking.routes.js";
@@ -53,7 +54,7 @@ async function get(path, token) {
 before(async () => {
   if (skip) return;
   assertTestDatabase(TEST_URI);
-  await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 10000 });
+  await connectTestDatabase(TEST_URI);
 
   const make = (label, role, extra = {}) =>
     User.create({

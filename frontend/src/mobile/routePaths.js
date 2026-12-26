@@ -18,6 +18,7 @@ const MOBILE_FLOW_EXACT = [
   "/google-callback",
   "/location-setup",
   "/staff-login",
+  "/password-login",
 ];
 
 export function isMobileFlowPath(pathname = "") {
@@ -41,7 +42,8 @@ export const CUSTOMER_HOME = "/app";
  */
 export function returnPathAfterLogin(from, roleHome) {
   const path = from?.pathname;
-  const isEntryScreen = path === "/" || path === "/role" || path === "/welcome" || path === "/login";
-  if (path && isMobileFlowPath(path) && !isEntryScreen) return path;
+  if (typeof path !== "string" || /[?#\\]/.test(path) || path.split("/").includes("..")) return roleHome;
+  if (roleHome === CUSTOMER_HOME && (path === "/app" || path.startsWith("/app/"))) return path;
+  if ([CUSTOMER_HOME, "/worker/dashboard"].includes(roleHome) && /^\/bookings\/[a-f0-9]{24}$/i.test(path)) return path;
   return roleHome;
 }

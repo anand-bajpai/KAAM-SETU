@@ -96,3 +96,13 @@ test("clear removes the draft", () => {
   clearBookingDraft(s);
   assert.equal(loadBookingDraft(s), null);
 });
+
+test("a booking draft belongs to one account in a shared tab", () => {
+  const storage = memoryStorage();
+  saveBookingDraft(storage, FULL, "first");
+  assert.equal(loadBookingDraft(storage, "second"), null);
+  saveBookingDraft(storage, { address: "Other home" }, "second");
+  clearBookingDraft(storage, "second");
+  assert.deepEqual(loadBookingDraft(storage, "first"), FULL);
+  assert.equal(loadBookingDraft(storage, "second"), null);
+});

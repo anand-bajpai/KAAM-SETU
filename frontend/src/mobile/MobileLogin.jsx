@@ -2,25 +2,28 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FiArrowLeft } from "react-icons/fi";
 import * as authService from "../services/authService";
+import { useLoginOptions } from "./useLoginOptions";
+import MobileStaffLogin from "./MobileStaffLogin";
 import GoogleOption from "./GoogleOption";
 import { useI18n } from "./i18n/useI18n";
 
-/**
- * Mobile log-in, one step: enter the mobile number and get a one-time code by
- * SMS. There is no password here. New numbers get an account on first verify.
- * Google sign-in goes through the same code screen (see MobileOtp).
- */
-function MobileLogin() {
+function MobileLogin({ passwordOnly = false }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   // `from` is set by ProtectedRoute / booking gate: { pathname, state }
   const from = location.state?.from;
 
+  const options = useLoginOptions();
   const [digits, setDigits] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [staffBlocked, setStaffBlocked] = useState(false);
+
+  if (!options) return <p role="status" className="py-16 text-center">{t("common.loading")}</p>;
+  if (passwordOnly || !options.phoneOtp) {
+    return <MobileStaffLogin staff={false} options={options} />;
+  }
 
   const phoneValid = /^[6-9]\d{9}$/.test(digits);
 
@@ -56,7 +59,7 @@ function MobileLogin() {
       <div className="flex items-center">
         <button
           type="button"
-          onClick={() => navigate("/welcome")}
+          onClick={() => navigate("/welcome", { state: { from } })}
           aria-label={t("login.backAria")}
           className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 text-navy-800"
         >
@@ -113,7 +116,13 @@ function MobileLogin() {
         <span className="h-px flex-1 bg-slate-200" />
       </div>
 
-      <GoogleOption from={from} onUnavailable={() => setError(t("google.unavailable"))} />
+      <GoogleOption options={options} from={from} disabled={sending} />
+      <Link to="/password-login" state={{ from }} className="mt-3 block rounded-2xl border border-navy-200 py-3 text-center font-semibold text-navy-800">
+        {t("login.withPassword")}
+      </Link>
+      <Link to="/register" state={{ from }} className="mt-4 block py-2 text-center text-sm font-semibold text-navy-800 underline">
+        {t("register.submit")}
+      </Link>
 
       <p className="mt-auto pt-10 text-center text-sm text-slate-600">{t("login.newHereHint")}</p>
     </div>

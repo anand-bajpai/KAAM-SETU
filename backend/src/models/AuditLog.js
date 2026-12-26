@@ -217,11 +217,10 @@ auditLogSchema.pre("findOneAndRemove", rejectMutation);
 // `AuditLog.findById(id)` then mutating + `.save()`-ing it) while
 // still allowing the initial `.create()` / `new AuditLog().save()`
 // that every write in this codebase actually uses.
-auditLogSchema.pre("save", function blockResave(next) {
+auditLogSchema.pre("save", function blockResave() {
   if (!this.isNew) {
-    return next(new Error("AuditLog documents are append-only and cannot be updated or deleted"));
+    rejectMutation();
   }
-  return next();
 });
 
 export default mongoose.model("AuditLog", auditLogSchema);

@@ -7,7 +7,8 @@ import { useEffect, useState } from "react";
 export const MOBILE_QUERY = "(max-width: 767px)";
 
 function matches() {
-  return typeof window !== "undefined" && window.matchMedia(MOBILE_QUERY).matches;
+  return typeof window !== "undefined" &&
+    (window.Capacitor?.isNativePlatform?.() || window.matchMedia(MOBILE_QUERY).matches);
 }
 
 /** Reactive: flips when the viewport is resized across the breakpoint. */
@@ -16,7 +17,7 @@ export default function useIsMobile() {
 
   useEffect(() => {
     const mql = window.matchMedia(MOBILE_QUERY);
-    const onChange = () => setIsMobile(mql.matches);
+    const onChange = () => setIsMobile(matches());
     onChange();
     mql.addEventListener("change", onChange);
     return () => mql.removeEventListener("change", onChange);

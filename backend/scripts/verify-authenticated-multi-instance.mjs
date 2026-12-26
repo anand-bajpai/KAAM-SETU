@@ -92,7 +92,7 @@ function stopInstance(child) {
 }
 
 async function httpJson(port, urlPath, body) {
-  const res = await fetch(`http://localhost:${port}${urlPath}`, {
+  const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -191,7 +191,7 @@ async function main() {
     record("Real login via existing endpoint (Instance B) issues a real JWT", loginB.status === 200 && !!tokenB);
 
     // ---- Authenticated socket connections ----
-    socketA1 = ioClient(`http://localhost:${PORT_A}`, { auth: { token: tokenA }, transports: ["websocket"] });
+    socketA1 = ioClient(`http://127.0.0.1:${PORT_A}`, { auth: { token: tokenA }, transports: ["websocket"] });
     await new Promise((resolve, reject) => {
       socketA1.once("connect", resolve);
       socketA1.once("connect_error", reject);
@@ -200,14 +200,14 @@ async function main() {
 
     // userA ALSO connects to instance B, to prove cross-instance
     // private-room delivery for the SAME authenticated user.
-    socketA2 = ioClient(`http://localhost:${PORT_B}`, { auth: { token: tokenA }, transports: ["websocket"] });
+    socketA2 = ioClient(`http://127.0.0.1:${PORT_B}`, { auth: { token: tokenA }, transports: ["websocket"] });
     await new Promise((resolve, reject) => {
       socketA2.once("connect", resolve);
       socketA2.once("connect_error", reject);
     });
     record("Instance B authenticated socket connects with real JWT", true);
 
-    socketB1 = ioClient(`http://localhost:${PORT_A}`, { auth: { token: tokenB }, transports: ["websocket"] });
+    socketB1 = ioClient(`http://127.0.0.1:${PORT_A}`, { auth: { token: tokenB }, transports: ["websocket"] });
     await new Promise((resolve, reject) => {
       socketB1.once("connect", resolve);
       socketB1.once("connect_error", reject);
@@ -263,7 +263,7 @@ async function main() {
     record("Reverse direction — Instance B -> Instance A authenticated delivery", notifyResB.status === 200 && reversePayload.title === "Phase 13C-2 reverse-direction check");
 
     // ---- Negative tests ----
-    const unauthSocket = ioClient(`http://localhost:${PORT_A}`, { transports: ["websocket"] });
+    const unauthSocket = ioClient(`http://127.0.0.1:${PORT_A}`, { transports: ["websocket"] });
     try {
       await waitForConnectError(unauthSocket);
       record("Unauthenticated socket is rejected (no token)", true);
@@ -273,7 +273,7 @@ async function main() {
       unauthSocket.close();
     }
 
-    const invalidSocket = ioClient(`http://localhost:${PORT_A}`, { auth: { token: "not-a-real-jwt" }, transports: ["websocket"] });
+    const invalidSocket = ioClient(`http://127.0.0.1:${PORT_A}`, { auth: { token: "not-a-real-jwt" }, transports: ["websocket"] });
     try {
       await waitForConnectError(invalidSocket);
       record("Invalid JWT is rejected", true);
@@ -284,7 +284,7 @@ async function main() {
     }
 
     const expiredToken = jwt.sign({ id: userA._id.toString() }, process.env.JWT_SECRET, { expiresIn: "-10s" });
-    const expiredSocket = ioClient(`http://localhost:${PORT_A}`, { auth: { token: expiredToken }, transports: ["websocket"] });
+    const expiredSocket = ioClient(`http://127.0.0.1:${PORT_A}`, { auth: { token: expiredToken }, transports: ["websocket"] });
     try {
       await waitForConnectError(expiredSocket);
       record("Expired JWT is rejected", true);

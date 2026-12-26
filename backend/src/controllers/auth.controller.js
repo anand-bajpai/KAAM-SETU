@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
-import User from "../models/User.js";
+import User, { hashPassword } from "../models/User.js";
 import OtpChallenge from "../models/OtpChallenge.js";
 import { sendLoginOtpSms } from "../services/sms.service.js";
 import { sendVerificationOtpEmail } from "../services/email.service.js";
@@ -1126,6 +1126,9 @@ export const updateProfile = async (req, res, next) => {
 
     if (phone !== undefined) {
       const normalizedPhone = normalizePhone(phone);
+      if (user.authProvider === "phone" && normalizedPhone !== user.phone) {
+        return res.status(400).json({ success: false, message: "Changing your sign-in number requires verification." });
+      }
       if (!isValidPhone(normalizedPhone)) {
         return res.status(400).json({ success: false, message: "Please provide a valid phone number" });
       }
@@ -1168,6 +1171,10 @@ export const updateProfile = async (req, res, next) => {
     // A new email address has not been verified yet.
     if (updates.email !== undefined) {
       user.isVerified = false;
+      user.otpHash = null;
+      user.otpExpires = null;
+      user.passwordResetTokenHash = null;
+      user.passwordResetExpires = null;
     }
 
     await user.save();
@@ -1951,68 +1958,35 @@ export const forgotPassword = async (req, res, next) => {
 // Request:
 //   { "token": "...", "password": "...", "confirmPassword": "..." }
 //
-// IMPORTANT: assigns `user.password = newPassword` and calls
-// `user.save()` — the model's existing pre("save") bcrypt hook does
-// the hashing. Never bcrypt manually here (would double-hash).
+// Hash once using the same helper as the save hook. Consume the
+// reset token and change the password in one conditional write.
 // ============================================================
 
 export const resetPassword = async (req, res, next) => {
   try {
     const { token, password, confirmPassword } = req.body;
 
-    if (!token || !password || !confirmPassword) {
-      return res.status(400).json({
-        success: false,
-        message: "Token, password and confirmPassword are required",
-      });
+    if (![token, password, confirmPassword].every((v) => typeof v === "string" && v.length)) {
+      return res.status(400).json({ success: false, message: "Token, password and confirmPassword are required" });
+    }
+    if (password.length < 8 || password !== confirmPassword) {
+      return res.status(400).json({ success: false, message: password.length < 8
+        ? "Password must contain at least 8 characters" : "Password and confirmPassword do not match" });
     }
 
-    if (password.length < 8) {
-      return res.status(400).json({
-        success: false,
-        message: "Password must contain at least 8 characters",
-      });
-    }
-
-    if (password !== confirmPassword) {
-      return res.status(400).json({
-        success: false,
-        message: "Password and confirmPassword do not match",
-      });
-    }
-
+    const invalidResponse = () => res.status(400).json({ success: false, message: "Invalid or expired password reset token." });
     const tokenHash = hashSecret(token);
+    const match = { passwordResetTokenHash: tokenHash, passwordResetExpires: { $gt: new Date() } };
+    if (!(await User.exists(match))) return invalidResponse();
 
-    const user = await User.findOne({
-      passwordResetTokenHash: tokenHash,
-    }).select("+passwordResetTokenHash +passwordResetExpires +password");
-
-    const invalidResponse = () =>
-      res.status(400).json({
-        success: false,
-        message: "Invalid or expired password reset token.",
-      });
-
-    if (!user || !user.passwordResetExpires) {
-      return invalidResponse();
-    }
-
-    if (user.passwordResetExpires.getTime() < Date.now()) {
-      return invalidResponse();
-    }
-
-    // --------------------------------------------------------
-    // Set new password — model pre("save") hook hashes it.
-    // --------------------------------------------------------
-
-    user.password = password;
-
-    // Token is single-use — clear it as part of the same save.
-    user.passwordResetTokenHash = null;
-    user.passwordResetExpires = null;
-    user.tokensValidAfter = new Date(); // revoke every existing access token
-
-    await user.save();
+    const hashed = await hashPassword(password);
+    const user = await User.findOneAndUpdate(
+      { ...match, passwordResetExpires: { $gt: new Date() } },
+      { $set: { password: hashed, passwordResetTokenHash: null, passwordResetExpires: null,
+        tokensValidAfter: new Date(), failedLoginCount: 0, lockedUntil: null } },
+      { returnDocument: "after" }
+    );
+    if (!user) return invalidResponse();
     await revokeAllSessions(user._id);
 
     logAuditAction(req, {
@@ -2262,8 +2236,9 @@ const challengeResponse = (challenge) => ({
 });
 
 /**
- * Generates a fresh code, delivers it, and only then stores its hash. If
- * delivery fails, the challenge is left as it was (or never saved, if new).
+ * A first request is saved only after delivery. Reserve a resend in one
+ * database write so parallel taps cannot send two different codes. Restore
+ * the previous challenge if delivery fails and the reservation still belongs to us.
  */
 async function issueOtpCode(challenge) {
   const code = generateOtp(6);
@@ -2277,6 +2252,16 @@ async function issueOtpCode(challenge) {
   challenge.attempts = 0;
   challenge.lastSentAt = new Date();
   challenge.expiresAt = minutesFromNow(OTP_LOGIN_EXPIRES_MINUTES);
+  const resend = !challenge.isNew;
+  if (resend) {
+    const reserved = await OtpChallenge.findOneAndUpdate(
+      { _id: challenge._id, lastSentAt: previous.lastSentAt, codeHash: previous.codeHash,
+        attempts: previous.attempts, expiresAt: { $gt: new Date() } },
+      { $set: { codeHash: challenge.codeHash, lastSentAt: challenge.lastSentAt,
+        attempts: 0, expiresAt: challenge.expiresAt } }
+    );
+    if (!reserved) return false;
+  }
 
   try {
     if (challenge.kind === "phone") {
@@ -2285,12 +2270,18 @@ async function issueOtpCode(challenge) {
       await sendVerificationOtpEmail({ to: challenge.target, name: "", otp: code, expiresMinutes: OTP_LOGIN_EXPIRES_MINUTES });
     }
   } catch (error) {
-    Object.assign(challenge, previous);
-    logger.error("Login OTP delivery failed", { kind: challenge.kind, code: error.code, error: error.message });
+    if (resend) {
+      await OtpChallenge.updateOne(
+        { _id: challenge._id, codeHash: challenge.codeHash, lastSentAt: challenge.lastSentAt },
+        { $set: previous }
+      );
+    }
+    logger.error("Login OTP delivery failed", { kind: challenge.kind, code: error.code });
     throw new OtpDeliveryError(error);
   }
 
-  await challenge.save();
+  if (!resend) await challenge.save();
+  return true;
 }
 
 /** Returns seconds left before a new code may be sent to this target, or 0 if allowed now. */
@@ -2389,8 +2380,8 @@ export const resendLoginOtp = async (req, res, next) => {
       return res.status(400).json({ success: false, message: "This code request has expired. Start again." });
     }
 
-    const challenge = await OtpChallenge.findById(challengeId);
-    if (!challenge) {
+    const challenge = await OtpChallenge.findById(challengeId).select("+codeHash");
+    if (!challenge || challenge.expiresAt <= new Date()) {
       return res.status(400).json({ success: false, message: "This code request has expired. Start again." });
     }
 
@@ -2399,7 +2390,7 @@ export const resendLoginOtp = async (req, res, next) => {
       : 0;
     if (wait > 0) return tooSoon(res, wait);
 
-    await issueOtpCode(challenge);
+    if (!await issueOtpCode(challenge)) return tooSoon(res, OTP_RESEND_COOLDOWN_SECONDS);
     return res.status(200).json(challengeResponse(challenge));
   } catch (error) {
     if (error instanceof OtpDeliveryError) return otpDeliveryFailed(res);
@@ -2459,10 +2450,12 @@ export const verifyLoginOtp = async (req, res, next) => {
       return res.status(429).json({ success: false, message: "Too many wrong attempts. Request a new code." });
     }
 
+    // A concurrent resend must invalidate any request still checking an older code.
+    const active = { _id: challenge._id, codeHash: challenge.codeHash,
+      attempts: { $lt: OTP_MAX_ATTEMPTS }, expiresAt: { $gt: new Date() } };
     if (!safeCompareHash(`${challenge._id}:${submitted}`, challenge.codeHash)) {
-      // Atomic increment, so parallel guesses cannot slip past the limit.
-      await OtpChallenge.updateOne({ _id: challenge._id }, { $inc: { attempts: 1 } });
-      const left = OTP_MAX_ATTEMPTS - (challenge.attempts + 1);
+      const updated = await OtpChallenge.findOneAndUpdate(active, { $inc: { attempts: 1 } }, { returnDocument: "after" });
+      const left = updated ? OTP_MAX_ATTEMPTS - updated.attempts : 0;
       if (left <= 0) {
         return res.status(429).json({ success: false, message: "Too many wrong attempts. Request a new code." });
       }
@@ -2474,7 +2467,7 @@ export const verifyLoginOtp = async (req, res, next) => {
     }
 
     // Single use: only the request that deletes the document may sign in.
-    const consumed = await OtpChallenge.findOneAndDelete({ _id: challenge._id });
+    const consumed = await OtpChallenge.findOneAndDelete(active);
     if (!consumed) {
       return res.status(400).json({ success: false, message: "This code is no longer valid. Request a new one." });
     }

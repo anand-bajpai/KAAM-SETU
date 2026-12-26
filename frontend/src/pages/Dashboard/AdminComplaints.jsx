@@ -71,7 +71,6 @@ function AdminComplaints() {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canManageComplaints, params]);
 
   const updateFilter = (setter) => (value) => {

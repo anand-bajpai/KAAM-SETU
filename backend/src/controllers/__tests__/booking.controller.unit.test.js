@@ -941,6 +941,10 @@ test("createBooking: a quick job is stored with an offer deadline about five min
   assert.equal(res.statusCode, 201);
   const stored = createMock.mock.calls[0].arguments[0];
   assert.equal(stored.quickJob, true);
+  const alert = Notification.create.mock.calls[0].arguments[0].data;
+  assert.equal(alert.city, "Noida");
+  assert.equal(alert.address, undefined);
+  assert.equal(alert.phone, undefined);
   const expiresInMs = stored.quickJobExpiresAt.getTime() - before;
   assert.ok(expiresInMs > 4 * 60 * 1000 && expiresInMs <= 5 * 60 * 1000 + 1000, `expires in ${expiresInMs}ms`);
   await flushPromises();

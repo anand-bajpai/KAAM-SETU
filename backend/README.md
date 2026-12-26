@@ -27,8 +27,7 @@ coarse Mongo/Redis/queue health signal.
 
 - **Express.js** — HTTP server & routing
 - **MongoDB + Mongoose** — data layer
-- **JWT (jsonwebtoken) + bcryptjs** — authentication (Bearer-token
-  based; no cookies)
+- **JWT (jsonwebtoken) + bcryptjs** — bearer access tokens and an HttpOnly refresh cookie
 - **Cloudinary** — configured, optional image/document upload backend
 - **Razorpay** — optional online payments, alongside cash
 - **Socket.IO** — real-time, JWT-authenticated notification delivery
@@ -41,7 +40,7 @@ coarse Mongo/Redis/queue health signal.
 
 ```bash
 cp .env.example .env    # fill in MONGO_URI, JWT_SECRET at minimum
-npm install
+npm ci
 npm run dev              # nodemon, http://localhost:5000
 ```
 
@@ -52,10 +51,8 @@ get the server running before every credential is filled in.
 
 ## Environment Variables
 
-See [`.env.example`](./.env.example) for the full, categorized list —
-every variable there is one actually read somewhere in the code (app
-config, database, JWT, CORS, Cloudinary, Razorpay, email, logging,
-rate limiting). Nothing in that file is speculative.
+See [`.env.example`](./.env.example) for local settings and optional providers.
+Use the [root guide](../README.md) for seeds, integration tests and deployment.
 
 **Required to run at all:**
 - `MONGO_URI` — MongoDB connection string
@@ -73,6 +70,7 @@ corresponding feature is simply unavailable):
 - Cloudinary (`CLOUDINARY_*`) — image/document uploads
 - Razorpay (`RAZORPAY_*`) — online payments (cash payment always works
   regardless)
+- Twilio (`SMS_PROVIDER=twilio` and `TWILIO_*`) — mobile login codes
 - Email (`EMAIL_*`) — verification OTP / password reset emails
 
 ## Project Structure

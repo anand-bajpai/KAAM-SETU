@@ -1,5 +1,6 @@
+import { useAuth } from "../../context/AuthContext";
 import { useEffect, useState } from "react";
-import { loadBookingDraft, saveBookingDraft, clearBookingDraft } from "../../utils/bookingDraft";
+import { bookingSession, loadBookingDraft, saveBookingDraft, clearBookingDraft } from "../../utils/bookingDraft";
 import { useLocation } from "react-router-dom";
 import { useBookableCategories } from "../../hooks/useBookableCategories";
 import * as bookingService from "../../services/bookingService";
@@ -19,9 +20,9 @@ import * as bookingService from "../../services/bookingService";
  * just a starting selection — the customer can still change it,
  * and the backend re-validates the worker regardless.
  */
-const sessionStore = () => (typeof window !== "undefined" ? window.sessionStorage : null);
-
 function BookingCreateForm({ onCreated }) {
+  const { user } = useAuth();
+  const owner = user?._id || user?.id;
   const routerLocation = useLocation();
   const preset = routerLocation.state || {};
   const BOOKABLE_CATEGORIES = useBookableCategories();
@@ -29,7 +30,7 @@ function BookingCreateForm({ onCreated }) {
   // Restores the customer's draft (Phase 4) so a session that ends mid-form does not wipe it.
   // Route presets still win for category and city.
   const [form, setForm] = useState(() => {
-    const draft = loadBookingDraft(sessionStore()) || {};
+    const draft = loadBookingDraft(bookingSession(), owner) || {};
     return {
       category: preset.presetCategory || draft.category || BOOKABLE_CATEGORIES[0]?.id || "",
       description: draft.description ?? "",
@@ -52,8 +53,8 @@ function BookingCreateForm({ onCreated }) {
 
   // Keep the draft in sessionStorage as the customer types (see utils/bookingDraft.js).
   useEffect(() => {
-    saveBookingDraft(sessionStore(), form);
-  }, [form]);
+    saveBookingDraft(bookingSession(), form, owner);
+  }, [form, owner]);
   const [selectedWorkerId, setSelectedWorkerId] = useState(preset.presetWorkerId || "");
   const [eligibleWorkers, setEligibleWorkers] = useState(null);
   const [loadingWorkers, setLoadingWorkers] = useState(false);
@@ -116,7 +117,7 @@ function BookingCreateForm({ onCreated }) {
         scheduledDate: "",
         scheduledTime: "",
       });
-      clearBookingDraft(sessionStore());
+      clearBookingDraft(bookingSession(), owner);
       setEligibleWorkers(null);
       setSelectedWorkerId("");
       onCreated?.(booking);

@@ -1,3 +1,5 @@
+import { getGoogleClientId } from "../config/google.js";
+import { isSmsConfigured } from "../services/sms.service.js";
 import { Router } from "express";
 import { protect, authorize } from "../middleware/auth.js";
 import { uploadSinglePhoto } from "../middleware/upload.js";
@@ -27,6 +29,14 @@ import {
 } from "../controllers/auth.controller.js";
 
 const router = Router();
+
+// The browser needs the same public OAuth client ID that verifies the callback.
+// Only return a web client ID, even if the environment variable is set incorrectly.
+router.get("/options", (_req, res) => {
+  const id = getGoogleClientId();
+  const googleClientId = /^[a-z0-9_-]+\.apps\.googleusercontent\.com$/i.test(id) ? id : "";
+  res.json({ phoneOtp: isSmsConfigured(), google: Boolean(googleClientId), googleClientId });
+});
 
 // Public — rate-limited (spec section 29): registration counts every
 // successful account created (that IS the abuse vector), login only

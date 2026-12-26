@@ -350,7 +350,7 @@ export async function completePayout(actor, payoutId, { reference, notes } = {})
   if (typeof notes === "string" && notes.trim()) set.notes = notes.trim().slice(0, 500);
 
   try {
-    const updated = await WorkerPayout.findOneAndUpdate({ _id: existing._id, status: "pending" }, { $set: set }, { new: true });
+    const updated = await WorkerPayout.findOneAndUpdate({ _id: existing._id, status: "pending" }, { $set: set }, { returnDocument: "after" });
     if (!updated) throw new PayoutError("Payout is no longer pending", 409);
     return updated;
   } catch (error) {
@@ -372,7 +372,7 @@ export async function cancelPayout(actor, payoutId, { reason } = {}) {
   const updated = await WorkerPayout.findOneAndUpdate(
     { _id: existing._id, status: "pending" },
     { $set: { status: "cancelled", cancelledBy: actor._id, cancelledAt: new Date(), cancelReason: String(reason || "").trim().slice(0, 300) } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!updated) throw new PayoutError("Payout is no longer pending", 409);
   await releaseClaims(updated._id);

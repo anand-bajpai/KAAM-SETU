@@ -39,7 +39,7 @@ function MainLayout() {
     const observer = new ResizeObserver(publish);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [hideChrome]);
 
   if (hideChrome) {
     return (

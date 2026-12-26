@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
-import { FiLock, FiClock } from "react-icons/fi";
-import { FaGooglePlay, FaApple } from "react-icons/fa";
+import { FiLock, FiClock, FiArrowRight } from "react-icons/fi";
+import { Link } from "react-router-dom";
 import { MdVerified, MdCurrencyRupee } from "react-icons/md";
 import { HiShieldCheck } from "react-icons/hi2";
 import Container from "../components/common/Container";
@@ -54,7 +54,7 @@ function Hero() {
               className="mt-4 text-[2.25rem] font-extrabold leading-[1.1] tracking-tight text-navy-800 sm:text-5xl xl:text-[3.5rem]"
             >
               Find Trusted Workers
-              <span className="block text-orange-500">For Every Work</span>
+              <span className="block text-orange-500">For Every Job</span>
             </motion.h1>
 
             <motion.p
@@ -109,30 +109,17 @@ function Hero() {
           <div className="order-2 flex flex-col gap-4 lg:order-3 lg:pb-16">
             <div className="rounded-2xl bg-white/95 p-5 shadow-card backdrop-blur-sm">
               <h2 className="font-display text-base font-semibold text-navy-800">
-                Download Our App
+                Book from your phone
               </h2>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <a
-                  href="#"
-                  className="flex items-center gap-2 rounded-lg bg-black px-3 py-2 text-white"
-                >
-                  <FaGooglePlay aria-hidden="true" />
-                  <span className="text-[10px] leading-tight">
-                    GET IT ON
-                    <span className="block text-sm font-semibold">Google Play</span>
-                  </span>
-                </a>
-                <a
-                  href="#"
-                  className="flex items-center gap-2 rounded-lg bg-black px-3 py-2 text-white"
-                >
-                  <FaApple className="text-lg" aria-hidden="true" />
-                  <span className="text-[10px] leading-tight">
-                    Download on the
-                    <span className="block text-sm font-semibold">App Store</span>
-                  </span>
-                </a>
-              </div>
+              <p className="mt-2 text-sm leading-relaxed text-navy-600">
+                Open KaamSetu on your phone to choose a service, request a visit and track your booking.
+              </p>
+              <Link
+                to="/services"
+                className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-navy-800 px-4 py-3 text-sm font-semibold text-white hover:bg-navy-700"
+              >
+                Explore services <FiArrowRight aria-hidden="true" />
+              </Link>
             </div>
           </div>
         </Container>

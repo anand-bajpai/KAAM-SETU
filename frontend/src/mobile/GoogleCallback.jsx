@@ -34,6 +34,7 @@ function GoogleCallback() {
   const [failure, setFailure] = useState("");
   const [staffBlocked, setStaffBlocked] = useState(false);
   const started = useRef(false);
+  const returnTo = useRef(null);
 
   useEffect(() => {
     // Strict Mode runs effects twice; the token must be used exactly once.
@@ -41,6 +42,7 @@ function GoogleCallback() {
     started.current = true;
 
     const { expectedNonce, from } = takeGoogleReturn();
+    returnTo.current = from;
     const result = parseGoogleFragment(window.location.hash);
     // Keep the token out of the address bar and history.
     window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
@@ -80,7 +82,7 @@ function GoogleCallback() {
         }
       });
     // The guard above makes this run once; the other values are stable or only read.
-  }, []);
+  }, [googleLogin, navigate, savedLocation, t]);
 
   if (failure) {
     return (
@@ -95,7 +97,7 @@ function GoogleCallback() {
         )}
         <button
           type="button"
-          onClick={() => navigate("/welcome", { replace: true })}
+          onClick={() => navigate("/welcome", { replace: true, state: { from: returnTo.current } })}
           className="mt-4 rounded-2xl bg-orange-500 px-6 py-3 font-display font-semibold text-white shadow-glow"
         >
           {t("google.backToLogin")}

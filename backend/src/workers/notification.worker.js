@@ -115,7 +115,8 @@ export function createNotificationWorker() {
     return null;
   }
 
-  worker = new Worker(NOTIFICATION_QUEUE_NAME, processNotificationJob, {
+  // BullMQ passes its lock token as argument two, not a Socket.IO instance.
+  worker = new Worker(NOTIFICATION_QUEUE_NAME, (job) => processNotificationJob(job), {
     connection,
     concurrency: CONCURRENCY,
   });

@@ -6,6 +6,7 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
+import { connectTestDatabase } from "./support/testDatabase.js";
 import User from "../models/User.js";
 import Booking from "../models/Booking.js";
 import bookingRouter from "../routes/booking.routes.js";
@@ -54,7 +55,7 @@ async function call(method, path, token, body) {
 before(async () => {
   if (skip) return;
   assertTestDatabase(TEST_URI);
-  await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 10000 });
+  await connectTestDatabase(TEST_URI);
   const customer = await User.create({ name: "Request Customer", email: `rq-c-${TAG}@test.local`, phone: PHONE, password: "password123", role: "user", isVerified: true });
   const worker = await User.create({
     name: "Request Worker",
