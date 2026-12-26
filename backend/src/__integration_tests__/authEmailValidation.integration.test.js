@@ -3,6 +3,7 @@ import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import express from "express";
+import { OAuth2Client } from "google-auth-library";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import { connectTestDatabase } from "./support/testDatabase.js";
@@ -151,4 +152,36 @@ test("staff creation: a multi-recipient email is refused with 400 and creates no
   assert.equal(res.status, 400);
   assert.equal(res.body.message, "Please provide a valid email address");
   assert.equal(await User.countDocuments({ email: { $regex: `staff-${TAG}` } }), 0);
+});
+
+test("Google signup creates one customer and repeat sign-in returns the same account", { skip }, async t => {
+  const original = process.env.GOOGLE_CLIENT_ID;
+  t.after(() => {
+    if (original === undefined) delete process.env.GOOGLE_CLIENT_ID;
+    else process.env.GOOGLE_CLIENT_ID = original;
+  });
+  const options = async () => (await fetch(baseUrl + "/auth/options")).json();
+  process.env.GOOGLE_CLIENT_ID = "not-a-web-client-id";
+  assert.equal((await options()).googleClientId, "");
+  const clientId = "123-test.apps.googleusercontent.com";
+  process.env.GOOGLE_CLIENT_ID = clientId;
+  const methods = await options();
+  assert.equal(methods.google, true);
+  assert.equal(methods.googleClientId, clientId);
+
+  const email = "google-" + TAG + "@" + HOST;
+  t.mock.method(OAuth2Client.prototype, "verifyIdToken", async ({ audience, idToken }) => {
+    assert.equal(audience, clientId);
+    assert.equal(idToken, "local-test-credential");
+    return { getPayload: () => ({ sub: "test-google-id", name: "Test Customer", email, email_verified: true }) };
+  });
+  const signIn = () => post("/auth/google", { credential: "local-test-credential" });
+  const first = await signIn();
+  assert.equal(first.status, 201);
+  assert.equal(first.body.user.role, "user");
+  assert.equal(first.body.user.email, email);
+  const second = await signIn();
+  assert.equal(second.status, 200);
+  assert.equal(second.body.user.email, email);
+  assert.equal(await User.countDocuments({ email }), 1);
 });

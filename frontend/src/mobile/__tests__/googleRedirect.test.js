@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildGoogleAuthUrl,
+  googleClientId,
+  googleReturnTarget,
   decodeJwtPayload,
   nonceMatches,
   parseGoogleFragment,
@@ -43,4 +45,25 @@ test("the nonce check accepts only the nonce this browser sent", () => {
 test("names with Hindi letters survive the payload decode", () => {
   const payload = decodeJwtPayload(fakeToken({ name: "आनंद कुमार", email: "a@b.com" }));
   assert.equal(payload.name, "आनंद कुमार");
+});
+
+test("Google sign-in uses the API audience and supports older deployments", () => {
+  const localId = "web.apps.googleusercontent.com";
+  const apiId = "server.apps.googleusercontent.com";
+  assert.equal(googleClientId({ google: true, googleClientId: apiId }, ""), apiId);
+  assert.equal(googleClientId({ google: true, googleClientId: apiId }, localId), apiId);
+  assert.equal(googleClientId({ google: true }, localId), localId);
+  assert.equal(googleClientId(undefined, localId), localId);
+  assert.equal(googleClientId({ google: false }, localId), "");
+  assert.equal(googleClientId(undefined, ""), "");
+});
+
+test("Google signup carries only booking presets back across the redirect", () => {
+  const state = { presetCity: "Noida", presetCategory: "electrician", presetServiceName: "Repair", presetQuickJob: true };
+  const from = { pathname: "/app/book", state: { ...state, password: "ignore", address: "private", token: "ignore" } };
+  assert.deepEqual(googleReturnTarget(from), { pathname: "/app/book", state });
+  assert.deepEqual(googleReturnTarget({ pathname: "/app/profile", state }), { pathname: "/app/profile" });
+  assert.equal(googleReturnTarget({ pathname: "//example.org" }), null);
+  assert.equal(googleReturnTarget({ pathname: "/app/../admin" }), null);
+  assert.equal(googleReturnTarget({ pathname: "/login" }), null);
 });

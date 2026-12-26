@@ -1,9 +1,12 @@
 import { Link, useLocation } from "react-router-dom";
 import { FiPhone, FiArrowRight, FiCheck } from "react-icons/fi";
+import GoogleOption from "./GoogleOption";
+import { useLoginOptions } from "./useLoginOptions";
 import { useI18n } from "./i18n/useI18n";
 
 function Welcome() {
   const { t } = useI18n();
+  const options = useLoginOptions();
   const { state } = useLocation();
 
   return (
@@ -67,12 +70,20 @@ function Welcome() {
             <FiArrowRight className="h-5 w-5" aria-hidden="true" />
           </Link>
 
-          <Link to="/register" state={state} className="welcome-action block rounded-2xl border border-slate-300 py-3 text-center font-semibold text-navy-800">
-            {t("register.submit")}
-          </Link>
-          <Link to="/app" className="block py-2 text-center text-sm font-semibold text-navy-700 underline">
-            {t("welcome.skip")}
-          </Link>
+          <GoogleOption
+            options={options}
+            from={state?.from}
+            label={t("google.continue")}
+            className="welcome-action"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm font-semibold">
+            <Link to="/register" state={state} className="inline-flex min-h-11 items-center text-navy-800 underline">
+              {t("register.submit")}
+            </Link>
+            <Link to="/app" className="inline-flex min-h-11 items-center text-slate-600">
+              {t("welcome.skip")}
+            </Link>
+          </div>
         </div>
 
         <p className="welcome-footnote mt-4 text-center text-[11px] leading-relaxed text-slate-400">

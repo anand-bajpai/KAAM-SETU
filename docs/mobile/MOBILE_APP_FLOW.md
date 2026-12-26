@@ -9,6 +9,9 @@ landscape mode me bhi mobile flow rakhti hai. Desktop home par service ki inform
 2. `/login` par server se `GET /api/v1/auth/options` check hota hai. SMS configured ho
    to phone par OTP le sakte hain. Password se sign-in aur `/register` se account banane
    ka option bhi hai. Staff ke liye email aur password hain.
+   Welcome par **Continue with Google** aur Create Account par **Sign up with Google**
+   milta hai. Pehli baar verified Google email se customer account banta hai. Agli baar
+   wahi account khulta hai. Booking se aaye hain to service aur city bhi wapas milti hain.
 3. `/app/book` se sign-in karne par customer apni booking par wapas aata hai.
    City, service, address aur visit ka samay check karke request bhejein.
    Draft isi tab aur account me rehta hai. Logout par draft clear hota hai.

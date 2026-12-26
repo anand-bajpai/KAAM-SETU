@@ -60,7 +60,9 @@ export const MESSAGES = {
     "langScreen.hindi": "हिन्दी",
 
     "google.signIn": "Sign in with Google",
-    "google.unavailable": "Google sign-in is not set up yet.",
+    "google.continue": "Continue with Google",
+    "google.signUp": "Sign up with Google",
+    "google.unavailable": "Google sign-in is unavailable. You can still use email and password.",
     "staff.phoneBlocked": "This number belongs to a staff account. Staff sign in with email and password.",
     "staff.googleBlocked": "This Google account belongs to a staff account. Staff sign in with email and password.",
     "staff.link": "Sign in with email and password",
@@ -497,7 +499,9 @@ export const MESSAGES = {
     "langScreen.hindi": "हिन्दी",
 
     "google.signIn": "Google से साइन इन करें",
-    "google.unavailable": "Google साइन-इन अभी सेट नहीं है।",
+    "google.continue": "Google से आगे बढ़ें",
+    "google.signUp": "Google से अकाउंट बनाएं",
+    "google.unavailable": "अभी Google से साइन इन नहीं हो पा रहा है। आप ईमेल और पासवर्ड इस्तेमाल कर सकते हैं।",
     "staff.phoneBlocked": "यह नंबर स्टाफ़ अकाउंट का है। स्टाफ़ ईमेल और पासवर्ड से साइन इन करते हैं।",
     "staff.googleBlocked": "यह Google अकाउंट स्टाफ़ अकाउंट का है। स्टाफ़ ईमेल और पासवर्ड से साइन इन करते हैं।",
     "staff.link": "ईमेल और पासवर्ड से साइन इन करें",

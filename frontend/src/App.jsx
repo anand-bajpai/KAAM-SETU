@@ -85,7 +85,7 @@ function App() {
               {/* Auth */}
               <Route path="/login" element={mobileOnly(<MobileLogin />)} />
               <Route path="/register" element={mobileOnly(<MobileRegister />)} />
-              <Route path="/password-login" element={mobileOnly(<MobileStaffLogin staff={false} />)} />
+              <Route path="/password-login" element={mobileOnly(<MobileLogin passwordOnly />)} />
               <Route path="/register-worker" element={mobileOnly(<GuestOnly><RegisterWorker /></GuestOnly>)} />
 
               {/* Mobile customer app (phone only). */}

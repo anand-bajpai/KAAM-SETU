@@ -10,7 +10,7 @@ import { useI18n } from "./i18n/useI18n";
  * Staff and customers with a password use the same authenticated endpoint.
  * The server determines the role, regardless of the entry screen.
  */
-function MobileStaffLogin({ staff = true, google = false }) {
+function MobileStaffLogin({ staff = true, options }) {
   const from = useLocation().state?.from;
   const { login } = useAuth();
   const { t } = useI18n();
@@ -101,7 +101,7 @@ function MobileStaffLogin({ staff = true, google = false }) {
           {submitting ? t("staffLogin.submitting") : t("staffLogin.submit")}
         </button>
       </form>
-      {google && <GoogleOption from={from} className="mt-4" />}
+      {!staff && <GoogleOption options={options} from={from} disabled={submitting} className="mt-4" />}
 
       <div className="mt-6 flex flex-col items-center gap-3 text-sm font-semibold text-navy-800">
         <Link to="/forgot-password" className="py-2 underline">{t("login.forgot")}</Link>

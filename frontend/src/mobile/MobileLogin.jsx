@@ -7,7 +7,7 @@ import MobileStaffLogin from "./MobileStaffLogin";
 import GoogleOption from "./GoogleOption";
 import { useI18n } from "./i18n/useI18n";
 
-function MobileLogin() {
+function MobileLogin({ passwordOnly = false }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
@@ -21,8 +21,8 @@ function MobileLogin() {
   const [staffBlocked, setStaffBlocked] = useState(false);
 
   if (!options) return <p role="status" className="py-16 text-center">{t("common.loading")}</p>;
-  if (!options.phoneOtp) {
-    return <MobileStaffLogin staff={false} google={options.google} />;
+  if (passwordOnly || !options.phoneOtp) {
+    return <MobileStaffLogin staff={false} options={options} />;
   }
 
   const phoneValid = /^[6-9]\d{9}$/.test(digits);
@@ -116,7 +116,7 @@ function MobileLogin() {
         <span className="h-px flex-1 bg-slate-200" />
       </div>
 
-      {options.google && <GoogleOption from={from} />}
+      <GoogleOption options={options} from={from} disabled={sending} />
       <Link to="/password-login" state={{ from }} className="mt-3 block rounded-2xl border border-navy-200 py-3 text-center font-semibold text-navy-800">
         {t("login.withPassword")}
       </Link>

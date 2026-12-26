@@ -116,8 +116,11 @@ set a fresh test-only `JWT_SECRET` and run `npm --prefix backend run verify:auth
 - Build the frontend with `VITE_API_BASE_URL=https://YOUR-API/api/v1`. Configure SPA
   rewrites as shown in [vercel.json](frontend/vercel.json). Keep secrets out of Vite variables.
 - Verify email delivery, reset links and uploads using the SMTP and Cloudinary settings
-  in [backend/.env.example](backend/.env.example). Set matching Google client IDs and
-  register the frontend's `/google-callback` redirect if enabling Google sign-in.
+  in [backend/.env.example](backend/.env.example). For Google sign-in, set the server's
+  `GOOGLE_CLIENT_ID` to a web client ID. Mobile sign-in obtains this public ID from
+  `/api/v1/auth/options`. Set `VITE_GOOGLE_CLIENT_ID` to the same ID for older APIs.
+  Register the exact frontend origin and its `/google-callback` redirect for each
+  environment where you want to test sign-in.
 - For SMS set `SMS_PROVIDER=twilio`, the account SID, token and a suitable sender or
   messaging service. Test delivery with an approved template containing `{code}`.
   Local `console` mode prints test codes and is disabled in production.

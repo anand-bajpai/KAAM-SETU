@@ -4,6 +4,8 @@ import { FiArrowLeft } from "react-icons/fi";
 import { useAuth } from "../context/AuthContext";
 import PasswordInput from "../components/common/PasswordInput";
 import { returnPathAfterLogin } from "./mobileRoutes";
+import GoogleOption from "./GoogleOption";
+import { useLoginOptions } from "./useLoginOptions";
 import { useI18n } from "./i18n/useI18n";
 import LanguageToggle from "./i18n/LanguageToggle";
 
@@ -14,6 +16,7 @@ import LanguageToggle from "./i18n/LanguageToggle";
 function MobileRegister() {
   const { register } = useAuth();
   const { t } = useI18n();
+  const options = useLoginOptions();
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from;
@@ -60,9 +63,19 @@ function MobileRegister() {
       </div>
 
       <h1 className="mt-6 font-display text-2xl font-extrabold text-navy-800">{t("register.title")}</h1>
-      <p className="mt-1 text-sm text-slate-500">{t("register.sub")}</p>
-
-      <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+      <GoogleOption
+        options={options}
+        from={from}
+        label={t("google.signUp")}
+        disabled={submitting}
+        className="mt-5"
+      />
+      <div className="my-4 flex items-center gap-3 text-xs uppercase text-slate-500">
+        <span className="h-px flex-1 bg-slate-200" />
+        {t("common.or")}
+        <span className="h-px flex-1 bg-slate-200" />
+      </div>
+      <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="signup-name" className="mb-1 block text-sm font-medium text-slate-700">{t("register.name")}</label>
           <input id="signup-name" name="name" required value={form.name} onChange={handleChange} className={field} autoComplete="name" />

@@ -9,11 +9,11 @@ export function useLoginOptions() {
     apiClient.get("/auth/options", { signal: controller.signal, timeout: 5000 })
       .then(({ data }) => {
         if (!controller.signal.aborted) {
-          setOptions({ phoneOtp: data?.phoneOtp === true, google: Boolean(googleClientId() && data?.google) });
+          setOptions({ phoneOtp: data?.phoneOtp === true, googleClientId: googleClientId(data) });
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setOptions({ phoneOtp: false, google: Boolean(googleClientId()) });
+        if (!controller.signal.aborted) setOptions({ phoneOtp: false, googleClientId: googleClientId() });
       });
     return () => controller.abort();
   }, []);

@@ -17,8 +17,29 @@ const FROM_KEY = "kaamsetu.googleFrom";
 
 export const GOOGLE_CALLBACK_PATH = "/google-callback";
 
-export function googleClientId() {
-  return import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
+// Prefer the public ID used by the API for verification. Older servers
+// only returned an availability flag or had no options endpoint.
+export function googleClientId(options, builtIn = import.meta.env?.VITE_GOOGLE_CLIENT_ID) {
+  if (options?.google === false) return "";
+  return options?.googleClientId?.trim() || builtIn?.trim() || "";
+}
+
+// Keep only the route and booking presets. Never persist the registration
+// form, credentials, address or arbitrary router state during a redirect.
+export function googleReturnTarget(from) {
+  const path = from?.pathname;
+  if (typeof path !== "string" || !/^\/(app|bookings)(\/|$)/.test(path) ||
+      /[?#\\]/.test(path) || path.split("/").includes("..")) return null;
+  const result = { pathname: path };
+  if (path === "/app/book" && from.state) {
+    const state = {};
+    for (const key of ["presetCategory", "presetServiceName", "presetCity", "presetDate", "presetWorkerId"]) {
+      if (typeof from.state[key] === "string") state[key] = from.state[key].slice(0, 200);
+    }
+    if (from.state.presetQuickJob === true) state.presetQuickJob = true;
+    result.state = state;
+  }
+  return result;
 }
 
 function randomNonce() {
@@ -41,16 +62,18 @@ export function buildGoogleAuthUrl({ clientId, redirectUri, nonce }) {
 }
 
 /** Sends the person to Google. `from` is the page to return to after sign-in. */
-export function startGoogleSignIn({ from } = {}) {
+export function startGoogleSignIn({ clientId, from }) {
+  if (!clientId) return false;
   const nonce = randomNonce();
   try {
     sessionStorage.setItem(NONCE_KEY, nonce);
-    sessionStorage.setItem(FROM_KEY, JSON.stringify(from?.pathname ? { pathname: from.pathname } : null));
+    sessionStorage.setItem(FROM_KEY, JSON.stringify(googleReturnTarget(from)));
   } catch {
-    /* storage disabled: the callback reports that sign-in could not be checked */
+    return false;
   }
   const redirectUri = `${window.location.origin}${GOOGLE_CALLBACK_PATH}`;
-  window.location.assign(buildGoogleAuthUrl({ clientId: googleClientId(), redirectUri, nonce }));
+  window.location.assign(buildGoogleAuthUrl({ clientId, redirectUri, nonce }));
+  return true;
 }
 
 /** Reads the fragment Google sends back: { idToken } on success, otherwise { error }. */
@@ -90,7 +113,7 @@ export function takeGoogleReturn() {
   let from = null;
   try {
     expectedNonce = sessionStorage.getItem(NONCE_KEY);
-    from = JSON.parse(sessionStorage.getItem(FROM_KEY) || "null");
+    from = googleReturnTarget(JSON.parse(sessionStorage.getItem(FROM_KEY) || "null"));
     sessionStorage.removeItem(NONCE_KEY);
     sessionStorage.removeItem(FROM_KEY);
   } catch {

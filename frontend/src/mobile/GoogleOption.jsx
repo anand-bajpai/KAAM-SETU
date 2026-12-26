@@ -1,13 +1,7 @@
-import { googleClientId, startGoogleSignIn } from "./googleRedirect";
+import { useState } from "react";
+import { startGoogleSignIn } from "./googleRedirect";
 import { useI18n } from "./i18n/useI18n";
 
-const GOOGLE_CONFIGURED = Boolean(googleClientId());
-
-/**
- * "Sign in with Google" for the phone app. It starts a full-page redirect (see
- * googleRedirect.js), so no popup is involved. Without VITE_GOOGLE_CLIENT_ID the
- * button still shows and says Google is not set up, so the option never vanishes.
- */
 /** Official multi-colour Google "G" mark, as Google's sign-in guidelines ask. */
 function GoogleLogo() {
   return (
@@ -20,23 +14,37 @@ function GoogleLogo() {
   );
 }
 
-function GoogleOption({ from, onUnavailable, className = "" }) {
+function GoogleOption({ options, from, label, className = "", disabled = false }) {
   const { t } = useI18n();
+  const [error, setError] = useState("");
 
   const handleClick = () => {
-    if (GOOGLE_CONFIGURED) startGoogleSignIn({ from });
-    else onUnavailable?.();
+    const clientId = options?.googleClientId;
+    if (!clientId) {
+      setError("google.unavailable");
+      return;
+    }
+    try {
+      if (!startGoogleSignIn({ clientId, from })) setError("google.sessionLost");
+    } catch {
+      setError("common.googleFailed");
+    }
   };
 
   return (
-    <button
-      type="button"
-      onClick={handleClick}
-      className={`flex w-full items-center justify-center gap-3 rounded-2xl border border-slate-300 bg-white px-5 py-3.5 font-display font-semibold text-navy-800 transition hover:bg-slate-50 active:scale-[0.99] ${className}`}
-    >
-      <GoogleLogo />
-      {t("google.signIn")}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={!options || disabled}
+        aria-busy={!options}
+        className={`flex w-full items-center justify-center gap-3 rounded-2xl border border-slate-300 bg-white px-5 py-3.5 font-display font-semibold text-navy-800 transition hover:bg-slate-50 active:scale-[0.99] disabled:opacity-60 ${className}`}
+      >
+        <GoogleLogo />
+        {label || t("google.signIn")}
+      </button>
+      {error && <p role="alert" className="mt-2 text-sm text-red-700">{t(error)}</p>}
+    </>
   );
 }
 
